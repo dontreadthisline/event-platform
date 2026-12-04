@@ -1,0 +1,412 @@
+[
+  {
+    "objectID": "index.html",
+    "href": "index.html",
+    "title": "事件的上报与消亡",
+    "section": "",
+    "text": "关于这本书\n这是一本交通事件系统的设计记录。解剖对象是约三千行真实代码 event-platform：从事件的一生出发，走过瓦片层级、六边形索引、两级漏斗，最后到索引的边界。全书只有一个论题：\n大多数系统被设计来保存事实；这个系统被设计来送别事实。一次拥堵平均存活三十分钟，一次路面危险物不到一小时，一场施工的寿命以天计。交通事件的本质是会消亡的信息——你需要在上报的那一刻抓住它，在它存活的窗口里验证它、透出它，然后看着它过期。系统的全部设计都围绕这条生死线展开。\n它不是教学玩具：数据来自真实的 OSM 路网（北京五万点位、五千条道路），结论经过压测检验（GIST 部分索引让大半径查询吞吐翻倍、判重写路径在十万级数据下吞吐不变），每一次设计承诺都有对应的验证数字。",
+    "crumbs": [
+      "关于这本书"
+    ]
+  },
+  {
+    "objectID": "index.html#三条主线",
+    "href": "index.html#三条主线",
+    "title": "事件的上报与消亡",
+    "section": "三条主线",
+    "text": "三条主线\n事件即数据——事件不是流经系统的消息，而是带生命周期的一等实体：状态机、TTL、置信度分数都长在数据上，权威存储是 PostgreSQL 一张表。\n空间问题变成集合问题——地球被 H3 六边形切成整数编号的格子，“附近”变成整数集合成员判断，“沿线”变成整数 JOIN。几何计算被折叠进写入时的一次量化。\n透出即众验——不存在独立的”验证任务”子系统。事件被透出的那一刻，就是它请求被验证的那一刻：透出接口携带待验证标记，看到它的用户就是潜在的验证者。",
+    "crumbs": [
+      "关于这本书"
+    ]
+  },
+  {
+    "objectID": "index.html#全书结构一条生死线",
+    "href": "index.html#全书结构一条生死线",
+    "title": "事件的上报与消亡",
+    "section": "全书结构：一条生死线",
+    "text": "全书结构：一条生死线\n\n  \n  \n    \n    \n    \n  \n  \n    出生事件一生瓦片层级\n    六边形索引两个漏斗索引边界\n    验证\n  \n  \n    生命周期模型两次表示法选择\n    查询与存储的落地\n  \n  \n\n第 1 章立生命周期模型；第 2、3 章讲两种表示法（瓦片金字塔与六边形网格）；第 4 章是五层结构与依赖方向；第 5 章回到查询本身（先集合后几何）；第 6 章落到存储边界（部分索引）；第 7 章是压测数据，第 8 章是接口参考——设计与承诺都在数字里对账。\n读它的前提只有一个：你写过数据库应用，想看清每个决定的来处。书中只摘核心片段与关键数字，压测与接口两章把数据摆在了书里。",
+    "crumbs": [
+      "关于这本书"
+    ]
+  },
+  {
+    "objectID": "01-lifecycle.html",
+    "href": "01-lifecycle.html",
+    "title": "1  事件的一生",
+    "section": "",
+    "text": "1.1 信任的算术\n一切从一张状态机表开始。事件从 ACTIVE 出生，有五种死法：\n最后一行不是笔误：确认即续命是这个模型最像生命的地方。每个事件类型携带默认寿命（拥堵 30 分钟、事故 90 分钟、封路 24 小时），每一次 CONFIRM 把 expire_at 重置为”现在 + 默认寿命”——只要还有人路过说”它还在”，它就活着。同理的反向也成立：没有人再确认的事件，在 TTL 到期的那一刻被后台扫描迁入 EXPIRED，无人哀悼。\n寿命有一条硬上限（7 天），防止极端事件被永久续命——长生不老在这个模型里被定义为异常。\n谁的事件值得信？系统不给机构特权，只做简单的算术：\n\\mathrm{score} \\;=\\; \\mathrm{base}(\\mathrm{source}) \\;+\\; \\sum_{v \\in \\mathrm{verdicts}} w(\\mathrm{dist}(v)) \\times (\\pm 1)\n来源有三档基础置信度：用户上报 0.5，平台挖掘 0.3，官方接入 0.7。每一条众验记录按验证者与事件的距离加权：五百米内权重 1.0，两公里外只剩 0.2——在场的人的证词更重，这是众验区别于投票的本质。上报者本人可以投票，但权重为零：你不能为自己的证词作证。\n分数低于透出阈值（1.0）的挖掘事件走弱透出通道——出现在结果里，但排序置底、携带醒目的待验证标记。这不是产品装饰，是机制必需：低分不透出会导致”无人验证 → 分数不上 → 永不透出”的死锁。弱透出是挖掘事件进入众验链路的唯一入口。",
+    "crumbs": [
+      "<span class='chapter-number'>1</span>  <span class='chapter-title'>事件的一生</span>"
+    ]
+  },
+  {
+    "objectID": "01-lifecycle.html#判重的裁决",
+    "href": "01-lifecycle.html#判重的裁决",
+    "title": "1  事件的一生",
+    "section": "1.2 判重的裁决",
+    "text": "1.2 判重的裁决\n同一事件被多人先后上报是常态。上报时按三个维度找既有事件：同一类型、H3 res 9 格子的 k-ring=1 邻域、十分钟时间窗。命中则并入（上报计数加一、计分叠加、寿命刷新），不命中则新建。线性事件（封路、施工）优先按路网 segment 判重——同一条路上的封路天然是同一件事。\n判重的空间语义（为什么是百米格子与七格邻域）在第 3 章展开；时间窗的存在则呼应本章的生死线：十分钟前的拥堵与现在的拥堵，是同一件事的两个瞬间——时间窗是生命周期在判重上的投影。",
+    "crumbs": [
+      "<span class='chapter-number'>1</span>  <span class='chapter-title'>事件的一生</span>"
+    ]
+  },
+  {
+    "objectID": "02-tiles.html",
+    "href": "02-tiles.html",
+    "title": "2  瓦片图的层级系统",
+    "section": "",
+    "text": "2.1 三个整数的宇宙\n地图在屏幕上的呈现依赖一个上世纪的发明：金字塔切图。\n把地球投影成一张正方形（Web Mercator），z=0 时它是唯一一张 256×256 像素的图。z 每加一，每张图切成四张。于是在任意层级 z，世界由 2^z \\times 2^z 张瓦片组成——三个整数 (z, x, y) 唯一确定一张。瓦片的地面尺度随 z 收缩：z=8 约 40 公里，z=14 约 2.4 公里，z=16 约 600 米（高纬度还会再缩，墨卡托的面积律）。\n从三个整数到地理范围是一条纯算术：\nn_x = \\frac{x}{2^z}, \\qquad\n\\lambda \\in \\left[360 n_x - 180,\\; 360\\left(n_x + \\tfrac{1}{2^z}\\right) - 180\\right]\n从三个整数到地理范围：服务端把这步全部交给库内——SQL 里 ST_Transform(ST_TileEnvelope(z, x, y), 4326) 一次算出瓦片的经纬度矩形，应用层只传三个整数，Python 侧没有任何 Mercator 数学（经纬度到瓦片坐标的正向换算只出现在客户端与测试里，用来决定请求哪张 z/x/y）。 放库内还是应用侧都合法——这里选库内，一是复用权威实现（Web Mercator 的 y 翻转与 ±85.05° 极地裁剪细节容易写错），二是 PostGIS 已在依赖清单里， 不新增实体；开销为函数级的微秒，不是决策因素。瓦片查询的全部空间语义， 就是三个整数算出的一个矩形。\n这也是瓦片天然可分片、可缓存的原因：同一个 (z, x, y) 永远算出同一个矩形，矩形相同则结果相同，结果相同则 CDN 可以无限缓存。查询被空间参数化了，缓存键就是 URL 本身。",
+    "crumbs": [
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>瓦片图的层级系统</span>"
+    ]
+  },
+  {
+    "objectID": "02-tiles.html#三个整数的宇宙",
+    "href": "02-tiles.html#三个整数的宇宙",
+    "title": "2  瓦片图的层级系统",
+    "section": "",
+    "text": "z=0z=1z=2\n  \n  \n  \n  \n    2⁰ × 2⁰2¹ × 2¹2² × 2²\n  \n  每加一级每张切四张——三个整数 (z, x, y) 编址全球 2ᶻ×2ᶻ 张瓦片",
+    "crumbs": [
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>瓦片图的层级系统</span>"
+    ]
+  },
+  {
+    "objectID": "02-tiles.html#lod缩放级别的代价守恒",
+    "href": "02-tiles.html#lod缩放级别的代价守恒",
+    "title": "2  瓦片图的层级系统",
+    "section": "2.2 LOD：缩放级别的代价守恒",
+    "text": "2.2 LOD：缩放级别的代价守恒\n低层级的问题不是”要不要显示事件”，而是显示多少。z=8 视野是整座城市，把几万个事件点画上去既不可读也不可行。答案是聚合：z ≤ 12 的瓦片返回 H3 父桶的计数与类型分布（“这一片有三个事故、两处拥堵”），z ≥ 13 的瓦片才返回逐事件明细——此时单张瓦片只覆盖两公里，事件天然稀疏。\n这个设计有一个可以直接验证的性质：每张瓦片的要素数近似恒定。低层级瓦片大、聚合后几十个桶；高层级瓦片小、明细天然几十条。不管用户看全城还是看路口，单次查询的代价都是常数级的——LOD 因此对总数据量免疫。\n\n\n\n瓦片层级 z\n返回形态\n单瓦片要素量级\n\n\n\n\n≤ 6（城市级）\nH3 res 4 桶聚合计数\n几十桶\n\n\n7–12（区县/街区）\nres 6–8 桶聚合\n几十桶\n\n\n≥ 13（路口级）\n逐事件明细\n几十条",
+    "crumbs": [
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>瓦片图的层级系统</span>"
+    ]
+  },
+  {
+    "objectID": "02-tiles.html#本系统的位置",
+    "href": "02-tiles.html#本系统的位置",
+    "title": "2  瓦片图的层级系统",
+    "section": "2.3 本系统的位置",
+    "text": "2.3 本系统的位置\n本系统不渲染瓦片，只做数据源：支持瓦片协议的空间查询语义（z/x/y → 范围 → 聚合或明细的 JSON），完整 MVT 瓦片由上层瓦片服务叠加渲染。\n这个分工在压测中被验证为必要：低层级聚合的扫描量与活跃集成正比（z8 全城瓦片单次约 13 毫秒——库内 bitmap 扫过全部活跃行再按父桶归并），高并发下数据库 CPU 是瓶颈（200 并发时吞吐上限约 58 QPS，排队延迟与 Little’s law 精确吻合）。生产对策就是把低层级瓦片物化或交给 CDN，与在线库解耦。\n分工可以一句话说清：瓦片管传输，H3 桶管聚合——瓦片决定查哪块、缓存多久，H3 桶决定聚成多少个点。",
+    "crumbs": [
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>瓦片图的层级系统</span>"
+    ]
+  },
+  {
+    "objectID": "03-h3.html",
+    "href": "03-h3.html",
+    "title": "3  H3：六边形如何铺满地球",
+    "section": "",
+    "text": "3.1 为什么是六边形\nH3 是 Uber 在 2018 年开源的全球空间索引，站在一个有二十多年历史的学术领域上——离散全球网格系统（DGGS）；Sahr、White 与 Kimerling 在 2003 年的综述（Geodesic discrete global grid systems）是它的直接学术前身。\n正方形网格有八种邻居：四个边邻、四个对角邻——对角邻居的距离是边邻居的 \\sqrt{2} 倍。说”周围一圈”时，你其实在说一个十字形，不是圆。六边形只有六种邻居，且六种邻居到中心的距离完全相等：邻域膨胀是近似圆。\n对一个由各向同性的 GPS 误差（圆斑）驱动的系统，这是唯一诚实的选择：判重窗口吸收的是圆形的定位散布，供需热力渲染的是圆形的密度衰减。六边形的误差圆近似让”周围一圈”名副其实。\n六边形的代价是做不到完美细分。正方形四分干净利落——父瓦片精确等于四张子瓦片拼合，LOD 缓存失效可以精确推导；六边形做不到——H3 的父子是近似嵌套：一个父格的七个子格不严格落在父格边界内。聚合场景（把 res 9 归并到 res 6 的桶）无损，精确包含关系没有。此外全球有 12 个二十面体顶点处放不下六边形，只能放五边形——这是球面几何的固有妥协，不是工程缺陷。",
+    "crumbs": [
+      "<span class='chapter-number'>3</span>  <span class='chapter-title'>H3：六边形如何铺满地球</span>"
+    ]
+  },
+  {
+    "objectID": "03-h3.html#为什么是六边形",
+    "href": "03-h3.html#为什么是六边形",
+    "title": "3  H3：六边形如何铺满地球",
+    "section": "",
+    "text": "正方形：8 邻，两种距离\n  边 √1 · 对角 √2\n  \n    \n    \n      \n      \n      \n      \n      \n      \n    \n  \n  六边形：6 邻，等距\n  邻域膨胀 ≈ 圆\n  vs",
+    "crumbs": [
+      "<span class='chapter-number'>3</span>  <span class='chapter-title'>H3：六边形如何铺满地球</span>"
+    ]
+  },
+  {
+    "objectID": "03-h3.html#十六档分辨率",
+    "href": "03-h3.html#十六档分辨率",
+    "title": "3  H3：六边形如何铺满地球",
+    "section": "3.2 十六档分辨率",
+    "text": "3.2 十六档分辨率\nres 0 是 122 个基础格（洲际尺度，边长约 1100 公里），每降一档面积除以七，直到 res 15 的亚米级。本系统只用中间一小段：\n\n\n\n分辨率\n格子尺度（边长）\n在本系统的角色\n\n\n\n\nres 0\n~1107 km\n全球基础格（122 个）\n\n\nres 6\n~3.2 km\nz7–9 瓦片的聚合桶\n\n\nres 8\n~460 m\n路线走廊粗筛\n\n\nres 9\n~174 m\n事件判重、明细瓦片\n\n\nres 15\n~0.5 m\n最细档（本系统未用）\n\n\n\nres 9 的百米粒度不是拍脑袋：两个用户上报同一事故，GPS 坐标天然差几十到几百米；百米格子加 k-ring 邻域正好吸收这种偏差——马路边两侧同格，隔壁路段不同格。",
+    "crumbs": [
+      "<span class='chapter-number'>3</span>  <span class='chapter-title'>H3：六边形如何铺满地球</span>"
+    ]
+  },
+  {
+    "objectID": "03-h3.html#六十四位里的一只六边形",
+    "href": "03-h3.html#六十四位里的一只六边形",
+    "title": "3  H3：六边形如何铺满地球",
+    "section": "3.3 六十四位里的一只六边形",
+    "text": "3.3 六十四位里的一只六边形\n一个 H3 cell 是一个 64 位整数，位段从高到低：模式、分辨率、基础格编号、从粗到细的逐级行走方向。这个结构带来三个性质。\n可逆——cell ID 能取回格子中心坐标（带量化误差）。它不是坐标的指纹（hash），是格子的身份证。与 hash 相反：hash 把相近的输入打散（雪崩效应），H3 把相近的坐标折叠进同一个值——这种碰撞正是目的。判重、分桶、聚合，用的恰恰是”同格坍缩”。\n\n  \n    \n    \n    \n    \n    \n    moderes 4b\n    base cell 7bdigit₁ … digit₁₅（每级 3 bit 行走方向）\n    padding\n  \n  \n    bit 63–5958–5554–4847–0\n  \n  一只六边形住在 64 位里——例：0x8931aa475cbffff（res 9，北京国贸）\n  改 res 字段\n\n分层偏序——同父的子格共享高位前缀，数值上落在连续区间，普通 btree 范围扫描就能做层级聚合。但数值大小不承载地理远近：排序按基础格编号与数字路径走，在地图上乱跳。远近比较要用 grid_distance（整数步数），不是 &lt;。\n空间关系变成整数运算——“附近”是 grid_disk(c, 1) 展开的七个整数；“沿线”是路线离散化后的整数集合；“这一层级”是 h3_to_parent 归并。写库时算一次 cell 存进 bigint 列，之后所有空间问题都是 btree 的等值与集合判断。",
+    "crumbs": [
+      "<span class='chapter-number'>3</span>  <span class='chapter-title'>H3：六边形如何铺满地球</span>"
+    ]
+  },
+  {
+    "objectID": "03-h3.html#与瓦片的分工",
+    "href": "03-h3.html#与瓦片的分工",
+    "title": "3  H3：六边形如何铺满地球",
+    "section": "3.4 与瓦片的分工",
+    "text": "3.4 与瓦片的分工\n瓦片是”窗户”，H3 是”桶”：窗户定义在投影平面上（Web Mercator、精确四分、传输协议），桶定义在球面上（等积近似、七分、分析粒度）。两者思想同源——分层空间离散化——取舍相反：瓦片要数学的干净，六边形要采样的均匀。本系统让它们各守一层：瓦片协议管查询分片与缓存，H3 桶管聚合与判重。下一章先看这两套表示在代码里怎么落成五层结构，再回到查询本身。",
+    "crumbs": [
+      "<span class='chapter-number'>3</span>  <span class='chapter-title'>H3：六边形如何铺满地球</span>"
+    ]
+  },
+  {
+    "objectID": "04-architecture.html",
+    "href": "04-architecture.html",
+    "title": "4  架构总览",
+    "section": "",
+    "text": "4.1 五层与依赖倒转\n调用发生在从上到下，依赖却从下指回领域——这是 Clean Architecture 的全部机关：领域层定义 EventRepository、H3Provider、Clock 三个 Protocol（第 1 章的聚合行为与第 3 章的 H3 语义都住在这一层，零框架依赖），基础设施层用 psycopg3 与 h3-py 实现端口，组合根在接口层的 deps.py 完成接线。测试因此拿到两个自由度：领域单测注入 FixedClock 与内存对象，API 集成测试连真实 PG。",
+    "crumbs": [
+      "<span class='chapter-number'>4</span>  <span class='chapter-title'>架构总览</span>"
+    ]
+  },
+  {
+    "objectID": "04-architecture.html#五层与依赖倒转",
+    "href": "04-architecture.html#五层与依赖倒转",
+    "title": "4  架构总览",
+    "section": "",
+    "text": "接口层应用层领域层\n    基础设施层PostgreSQL\n  \n  \n    FastAPI 路由 · pydantic 模型 · 异常映射\n    OpenAPI 契约\n    用例编排：上报判重 · 众验裁决 · 召回 · TTL\n    事务边界在仓储内部收敛\n    聚合根 · 状态机 · 计分 —— 纯 Python 零依赖\n    Protocol 端口：Repository / H3 / Clock\n    PG 仓储 · h3-py · 连接池 · 后台任务\n    实现领域端口（依赖倒转的落点）\n    evt schema · 五张表 · ACTIVE 部分索引\n    PostGIS + H3 扩展\n  \n  \n  实现端口\n  依赖箭头一律向内：领域层不 import 任何外层——基础设施实现端口，而不是领域调用设施",
+    "crumbs": [
+      "<span class='chapter-number'>4</span>  <span class='chapter-title'>架构总览</span>"
+    ]
+  },
+  {
+    "objectID": "04-architecture.html#端到端数据流",
+    "href": "04-architecture.html#端到端数据流",
+    "title": "4  架构总览",
+    "section": "4.2 端到端数据流",
+    "text": "4.2 端到端数据流\n\n  \n  \n    \n    \n    \n  \n  \n  \n    \n  \n  \n    客户端/挖掘路由+校验\n    用例: 判重仓储事务\n    用例: 裁决聚合行为evt.event\n    outbox后台 drain\n  \n  \n    \n    \n    \n    \n    \n    \n    \n  \n  \n    上报链路（判重合并）\n    → 同一事务写 outbox\n    outbox → 广播/回流（原型日志，生产 PGMQ Worker）\n  \n\n上报与众验是同一条管道的两股流：请求进接口层完成校验，用例层做判重查询或聚合裁决，仓储把变更与 outbox 事件压进同一个事务，后台任务消费 outbox 完成异步副作用。TTL 扫描（第 1 章的到期迁移）走同一仓储的 expire_due——生产环境换成 pg_cron，调用的是同一条 SQL。",
+    "crumbs": [
+      "<span class='chapter-number'>4</span>  <span class='chapter-title'>架构总览</span>"
+    ]
+  },
+  {
+    "objectID": "04-architecture.html#边界与替换点",
+    "href": "04-architecture.html#边界与替换点",
+    "title": "4  架构总览",
+    "section": "4.3 边界与替换点",
+    "text": "4.3 边界与替换点\n\n\n\n复用组件\n本系统新增\n\n\n\n\nPG-GEO 集群（PostGIS + H3）\nevt schema 五张表 + ACTIVE 部分索引\n\n\nOSR 路网（规划结果的 segment 序列）\n无\n\n\n上层瓦片服务（消费 JSON 瓦片接口叠加渲染）\n无\n\n\nWebSocket Gateway（区域订阅推送）\n事件变更通知 topic（设计保留）\n\n\n\n基础设施新增为零。\n几处刻意留出的替换点：后台任务（TTL 扫描、outbox 消费）是 BackgroundTasks 的两个注入参数，生产换 pg_cron 与 PGMQ Worker 时调度框架不动；瓦片只提供 JSON 数据源，MVT 渲染归上层瓦片服务；road_segment_id 原型期借用 OSM way_id（制图单元），接入 OSR 路网后换成真正的 segment 标识，字段语义不变。Kafka、分库、外部缓存都不做——压测已经给出扩展路径，等真实负载出现再按瓶颈下药。",
+    "crumbs": [
+      "<span class='chapter-number'>4</span>  <span class='chapter-title'>架构总览</span>"
+    ]
+  },
+  {
+    "objectID": "05-funnels.html",
+    "href": "05-funnels.html",
+    "title": "5  先集合，后几何",
+    "section": "",
+    "text": "5.1 粗筛：根本不做几何\n四类查询走同一条路径：先集合，后几何。\n粗筛便宜，因为它根本不做几何运算。每行事件存着写入时算好的 h3_res9，查询是”这个整数在不在集合里”——和 WHERE id IN (...) 同一种运算。路线离散化后的格子拼成长条、L 形还是环形，查询形态不变：不规则形状在集合范式下不存在。\n邻格扩展（k-ring=1）吸收格子边界效应：事件压着格子的西北角、路线只擦过东南角时，两个格子不同但相邻——扩展后进入同一个集合。重叠靠 set 去重：整数集合的并天然幂等，一个事件只会被 WHERE 谓词评估一次。",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>先集合，后几何</span>"
+    ]
+  },
+  {
+    "objectID": "05-funnels.html#粗筛根本不做几何",
+    "href": "05-funnels.html#粗筛根本不做几何",
+    "title": "5  先集合，后几何",
+    "section": "",
+    "text": "全表 30 万行\n    含 20 万终态死行\n    几十行候选\n    命中\n  \n  \n  \n  \n    btreeGIST\n  \n  \n    cell IN (80 个整数) · 微秒级\n    ST_DWithin 球面距离 · 毫秒级\n    米级精确\n  \n  粗筛不做几何\n  形状在集合范式\n  下不存在",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>先集合，后几何</span>"
+    ]
+  },
+  {
+    "objectID": "05-funnels.html#精筛在几十行上做米级几何",
+    "href": "05-funnels.html#精筛在几十行上做米级几何",
+    "title": "5  先集合，后几何",
+    "section": "5.2 精筛：在几十行上做米级几何",
+    "text": "5.2 精筛：在几十行上做米级几何\n粗筛有粒度误差：格角上的事件在集合里，但可能离路线八百米。ST_DWithin 在漏斗末端的几十行上做米级球面距离判断，便宜且精确。对点类型的事件，bbox 相交即精确命中，一步到位。",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>先集合，后几何</span>"
+    ]
+  },
+  {
+    "objectID": "05-funnels.html#层数由查询形状决定",
+    "href": "05-funnels.html#层数由查询形状决定",
+    "title": "5  先集合，后几何",
+    "section": "5.3 层数由查询形状决定",
+    "text": "5.3 层数由查询形状决定\n为什么瓦片不需要 H3 粗筛？因为点查询的矩形选择性极好，GIST 一步到位。为什么路线需要？因为十公里折线的外接矩形覆盖几十平方公里，GIST 粗定位退化——必须先用整数集合把候选缩下来。漏斗的层数由查询形状决定，不是越多越好。\n\n\n\n查询\n粗筛\n精筛\n层数\n\n\n\n\n瓦片\n—\nGIST && bbox\n一层\n\n\n判重\nbtree cell IN（含 k-ring）\n时间窗 + 类型过滤\n一层半\n\n\n路线走廊\nbtree cell IN + 邻格\nGIST ST_DWithin 线距离\n两层",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>先集合，后几何</span>"
+    ]
+  },
+  {
+    "objectID": "05-funnels.html#排队论长尾延迟的账",
+    "href": "05-funnels.html#排队论长尾延迟的账",
+    "title": "5  先集合，后几何",
+    "section": "5.4 排队论：长尾延迟的账",
+    "text": "5.4 排队论：长尾延迟的账\n单查询空载 13 毫秒的瓦片聚合，在 200 并发下吞吐上限 58 QPS，排队延迟约 3.4 秒——与 Little’s law 精确吻合：\n\nW = \\frac{L}{\\lambda} = \\frac{200}{58\\,\\mathrm{qps}} \\approx 3.4\\,\\mathrm{s}\n\n长尾延迟先算这笔账：多数”慢”是排队，不是查询慢。吞吐的天花板在压测里被定位得很清楚——轻查询受应用层单进程串行化限制（4 worker 后吞吐 +22%），重 SQL 受数据库 CPU 约束（加 worker 无效，需缓存或物化）。两类瓶颈的解药完全不同，先诊断再下药。",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>先集合，后几何</span>"
+    ]
+  },
+  {
+    "objectID": "06-index-boundary.html",
+    "href": "06-index-boundary.html",
+    "title": "6  索引即边界",
+    "section": "",
+    "text": "6.1 压测盖章\n事件系统的数据有一个天然的分界：活跃集（会被查询）与终态集（只等归档）。这个系统用一排部分索引把边界物化进了索引结构：\nWHERE status = 'ACTIVE' 不是查询优化，是成员资格的定义：事件状态迁移的那一瞬间，PostgreSQL 自动把它移出索引——终态行永远不进热路径扫描集，归档死数据无论积多厚都碰不到活跃查询。\n这条设计经过正反两面验证：\n设计文档承诺”全部热路径索引均限定 ACTIVE”，实现漏了一个，压测把它抓了出来。这是压测存在的第一理由：承诺要有数字对账。",
+    "crumbs": [
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>索引即边界</span>"
+    ]
+  },
+  {
+    "objectID": "06-index-boundary.html#压测盖章",
+    "href": "06-index-boundary.html#压测盖章",
+    "title": "6  索引即边界",
+    "section": "",
+    "text": "终态海（EXPIRED / REJECTED / RESOLVED——等归档）\n  \n  ACTIVE 岛（活跃集）\n  WHERE status = 'ACTIVE'\n  \n    \n    \n  \n  \n  滞留行（已到期未扫）\n  \n  expire_at &gt; now\n  索引层圈住整座岛；查询层再赶走扫描窗口内的滞留行\n\n\n\n正面：判重写路径在 3 万与 30 万总行下吞吐不变（336–488 QPS）——部分索引让扫描集与活跃集同量级、与总量无关。\n反面：GIST 曾被建成全表索引——实现时唯一漏网的非部分索引——瓦片与大半径查询随总量线性劣化（z8 瓦片从 339 QPS 跌到 37）。修复为部分索引后，大半径查询吞吐翻倍（83 → 169 QPS）。",
+    "crumbs": [
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>索引即边界</span>"
+    ]
+  },
+  {
+    "objectID": "06-index-boundary.html#时间条件属于查询层",
+    "href": "06-index-boundary.html#时间条件属于查询层",
+    "title": "6  索引即边界",
+    "section": "6.2 时间条件属于查询层",
+    "text": "6.2 时间条件属于查询层\nexpire_at &gt; now 永远不能做索引谓词——PostgreSQL 要求谓词 IMMUTABLE：\nERROR: functions in index predicate must be marked IMMUTABLE\n这不是能力限制，是语义保护。部分索引的成员资格在行写入时求值一次，永不再算——now() 持续流逝，谓词里的”现在”会在下一秒变成谎言。字面量时间戳可以建（字面量是 immutable 的），但那是静态快照：行集合冻结在建索引的时刻，连 TTL 扫描的 UPDATE 都赶不走已过期的行（扫描只改 status，字面量时间谓词依然成立）。\n所以完整活跃语义是两层，各司其职：\n索引层：WHERE status = 'ACTIVE'        物化的活跃边界（状态迁移自动维护）\n查询层：AND expire_at &gt; now             动态的现在（参数化传入）\nstatus 挡住已否决事件（REJECTED 的事件往往还没到期，纯 expire 过滤会把它们透出去——正确性倒退）；expire_at 挡住扫描窗口内的滞留行（后台扫描每分钟才跑一轮，滞留为分钟级）。状态性条件属于索引，时间性条件属于查询——判据就一条：成员资格求值之后，条件还成立吗。",
+    "crumbs": [
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>索引即边界</span>"
+    ]
+  },
+  {
+    "objectID": "06-index-boundary.html#联合索引的实测裁决",
+    "href": "06-index-boundary.html#联合索引的实测裁决",
+    "title": "6  索引即边界",
+    "section": "6.3 联合索引的实测裁决",
+    "text": "6.3 联合索引的实测裁决\n(status, expire_at) 复合索引也实测过：TTL 扫描性能与部分索引等效（B-tree 定位 ('ACTIVE', ≤now) 区间的代价一样），但体积 2.56 倍——它把终态死行也拖进了索引，且要一直拖到归档删行。部分索引赢在”状态一变就放手”。索引不是越全越好，是越贴边界越好。",
+    "crumbs": [
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>索引即边界</span>"
+    ]
+  },
+  {
+    "objectID": "07-benchmark.html",
+    "href": "07-benchmark.html",
+    "title": "7  压测报告",
+    "section": "",
+    "text": "7.1 方法\n数据来自真实 OSM 路网（北京五万点位、五千七百条道路），三档灌库：A（1 万活跃 + 2 万终态）、B（5 万 + 5 万）、C（10 万 + 20 万）。自研异步压测客户端（httpx + asyncio），业务分布可控：上报热点 80/20、众验距离加权、瓦片请求 80% 集中城市中心。每场景 8 秒预热 + 45 秒测量，200 并发。",
+    "crumbs": [
+      "<span class='chapter-number'>7</span>  <span class='chapter-title'>压测报告</span>"
+    ]
+  },
+  {
+    "objectID": "07-benchmark.html#三档矩阵核心场景",
+    "href": "07-benchmark.html#三档矩阵核心场景",
+    "title": "7  压测报告",
+    "section": "7.2 三档矩阵（核心场景）",
+    "text": "7.2 三档矩阵（核心场景）\n\n\n\n场景\nA 档 QPS / p50\nB 档 QPS / p50\nC 档 QPS / p50\n\n\n\n\n上报（热点判重）\n338 / 353ms\n488 / 291ms\n384 / 342ms\n\n\n众验（CONFIRM/DENY）\n386 / 335ms\n336 / 362ms\n—\n\n\n瓦片 z8（聚合）\n339 / 355ms\n120 / 1661ms\n37 / 5440ms\n\n\n瓦片 z14（明细）\n527 / 358ms\n188 / 1050ms\n78 / 2574ms\n\n\n路线召回（10km）\n428 / 325ms\n265 / 434ms\n355 / 522ms\n\n\n混合负载（读 7 写 3）\n351 / 367ms\n223 / 536ms\n153 / 1110ms\n\n\n\n错误率全场低于 0.2%。",
+    "crumbs": [
+      "<span class='chapter-number'>7</span>  <span class='chapter-title'>压测报告</span>"
+    ]
+  },
+  {
+    "objectID": "07-benchmark.html#发现一写路径对总量免疫",
+    "href": "07-benchmark.html#发现一写路径对总量免疫",
+    "title": "7  压测报告",
+    "section": "7.3 发现一：写路径对总量免疫",
+    "text": "7.3 发现一：写路径对总量免疫\n判重与众验三档吞吐稳定在 336–488 QPS。(h3_res9, type_code) WHERE status='ACTIVE' 部分索引让判重的扫描集与活跃集同量级——C 档 30 万总行与 A 档 3 万行表现一致。",
+    "crumbs": [
+      "<span class='chapter-number'>7</span>  <span class='chapter-title'>压测报告</span>"
+    ]
+  },
+  {
+    "objectID": "07-benchmark.html#发现二空间索引漏了部分索引已修复",
+    "href": "07-benchmark.html#发现二空间索引漏了部分索引已修复",
+    "title": "7  压测报告",
+    "section": "7.4 发现二：空间索引漏了部分索引（已修复）",
+    "text": "7.4 发现二：空间索引漏了部分索引（已修复）\nGIST(geom) 实现时建成了全表索引，是”全部热路径索引均限定 ACTIVE”承诺里唯一漏网的一个。瓦片与大半径查询随总量线性劣化（z8：339 → 37 QPS）。修复为部分索引后重测：\n\n\n\n场景\n修复前\n修复后\n\n\n\n\nB / 大半径区域查询\n83 QPS / 2385ms\n169 QPS / 1155ms（吞吐翻倍）\n\n\nC / 瓦片 z8\n37 QPS / 5440ms\n58 QPS / 3426ms\n\n\nC / 瓦片 z14\n78 QPS / 2574ms\n110 QPS / 1795ms",
+    "crumbs": [
+      "<span class='chapter-number'>7</span>  <span class='chapter-title'>压测报告</span>"
+    ]
+  },
+  {
+    "objectID": "07-benchmark.html#发现三瓦片聚合的扫描量与活跃集成正比",
+    "href": "07-benchmark.html#发现三瓦片聚合的扫描量与活跃集成正比",
+    "title": "7  压测报告",
+    "section": "7.5 发现三：瓦片聚合的扫描量与活跃集成正比",
+    "text": "7.5 发现三：瓦片聚合的扫描量与活跃集成正比\nz8 全城瓦片的执行计划是活跃集 bitmap 扫描 + 父桶归并（10 万行，单次约 13 毫秒）。空载不慢，但 200 并发下 PG CPU 饱和，吞吐上限约 58 QPS，排队延迟 3.4 秒——与 Little’s law 吻合。结论写进了第 2 章：低层级瓦片物化或 CDN 缓存，与在线库解耦。",
+    "crumbs": [
+      "<span class='chapter-number'>7</span>  <span class='chapter-title'>压测报告</span>"
+    ]
+  },
+  {
+    "objectID": "07-benchmark.html#发现四两类瓶颈两副药",
+    "href": "07-benchmark.html#发现四两类瓶颈两副药",
+    "title": "7  压测报告",
+    "section": "7.6 发现四：两类瓶颈，两副药",
+    "text": "7.6 发现四：两类瓶颈，两副药\n4-worker 对比把瓶颈拆开了：轻查询（详情、小半径）加 worker 吞吐 +22%，受应用层单进程限制；重 SQL（瓦片聚合、大范围查询）加 worker 无效，瓶颈在数据库 CPU。扩展路径由此确定：多 worker 治轻查询、缓存治重查询、读副本治残余——先诊断，再下药。",
+    "crumbs": [
+      "<span class='chapter-number'>7</span>  <span class='chapter-title'>压测报告</span>"
+    ]
+  },
+  {
+    "objectID": "07-benchmark.html#建议",
+    "href": "07-benchmark.html#建议",
+    "title": "7  压测报告",
+    "section": "7.7 建议",
+    "text": "7.7 建议\n\n\n\n编号\n建议\n\n\n\n\n1\n空间索引维持 ACTIVE 部分索引（已修复并同步 migration）\n\n\n2\nz ≤ 11 瓦片物化聚合（pg_cron 刷新）或 CDN 短 TTL 缓存\n\n\n3\n区域查询半径上限 3km，更大范围转聚合端点\n\n\n4\n生产扩容按瓶颈分药，不预先引入分布式设施\n\n\n\n原始数据与复现命令在仓库 benchmark/ 目录（results-*.json 与 run_bench.py）。",
+    "crumbs": [
+      "<span class='chapter-number'>7</span>  <span class='chapter-title'>压测报告</span>"
+    ]
+  },
+  {
+    "objectID": "08-api.html",
+    "href": "08-api.html",
+    "title": "8  接口参考",
+    "section": "",
+    "text": "8.1 事件上报\n八个端点，前缀 /v1。鉴权、限流、用户体系由网关承担，不在本服务边界内。\nPOST /v1/events —— 用户、挖掘、合作方统一入口。\n响应：event_id、merged（判重命中并入则 true）、score、expire_at。同事务写审计与 outbox。",
+    "crumbs": [
+      "<span class='chapter-number'>8</span>  <span class='chapter-title'>接口参考</span>"
+    ]
+  },
+  {
+    "objectID": "08-api.html#事件上报",
+    "href": "08-api.html#事件上报",
+    "title": "8  接口参考",
+    "section": "",
+    "text": "参数\n类型\n说明\n\n\n\n\ntype_code\nstring\n事件类型（字典配置：JAM / ACCIDENT / ROAD_CLOSED / …）\n\n\nlng, lat\nfloat\n事件位置\n\n\nsource\nUSER / MINED / PARTNER\n缺省 USER；MINED 携带 evidence\n\n\noccurred_at\ndatetime?\n观察时刻，缺省当前时间\n\n\nroad_segment_id\nstring?\n线性事件挂路（判重优先按路段）",
+    "crumbs": [
+      "<span class='chapter-number'>8</span>  <span class='chapter-title'>接口参考</span>"
+    ]
+  },
+  {
+    "objectID": "08-api.html#众验",
+    "href": "08-api.html#众验",
+    "title": "8  接口参考",
+    "section": "8.2 众验",
+    "text": "8.2 众验\nPOST /v1/events/{id}/verdicts —— 参数 uid、verdict（CONFIRM / DENY）、验证者位置 lng, lat（参与距离权重：500m 内 1.0，2km 外 0.2）。同一用户重复投票由唯一约束兜底，返回 duplicate: true 幂等。CONFIRM 续期；DENY 累计三人且无人确认则 REJECTED。",
+    "crumbs": [
+      "<span class='chapter-number'>8</span>  <span class='chapter-title'>接口参考</span>"
+    ]
+  },
+  {
+    "objectID": "08-api.html#路线召回",
+    "href": "08-api.html#路线召回",
+    "title": "8  接口参考",
+    "section": "8.3 路线召回",
+    "text": "8.3 路线召回\nPOST /v1/route/events —— 主形态 segment_ids（路线的 segment 序列，整数 JOIN 直连透出路上事件）；可选周边：corridor_m &gt; 0 且提供 route 几何时走廊扩展，未提供几何自动降级为仅直连。响应条目带 on_route、needs_verification、weak_expose 标记。",
+    "crumbs": [
+      "<span class='chapter-number'>8</span>  <span class='chapter-title'>接口参考</span>"
+    ]
+  },
+  {
+    "objectID": "08-api.html#查询",
+    "href": "08-api.html#查询",
+    "title": "8  接口参考",
+    "section": "8.4 查询",
+    "text": "8.4 查询\nGET /v1/events/{id} 事件详情（历史终态可查）。 GET /v1/tiles/{z}/{x}/{y} 瓦片协议查询：z ≤ 12 返回 H3 父桶聚合计数（桶中心、类型分布），z ≥ 13 返回逐事件明细。本系统定位数据源，MVT 渲染归上层瓦片服务。",
+    "crumbs": [
+      "<span class='chapter-number'>8</span>  <span class='chapter-title'>接口参考</span>"
+    ]
+  },
+  {
+    "objectID": "08-api.html#撤回",
+    "href": "08-api.html#撤回",
+    "title": "8  接口参考",
+    "section": "8.5 撤回",
+    "text": "8.5 撤回\nPOST /v1/events/{id}/withdraw —— 上报者本人撤回，ACTIVE → RESOLVED。",
+    "crumbs": [
+      "<span class='chapter-number'>8</span>  <span class='chapter-title'>接口参考</span>"
+    ]
+  },
+  {
+    "objectID": "08-api.html#错误约定",
+    "href": "08-api.html#错误约定",
+    "title": "8  接口参考",
+    "section": "8.6 错误约定",
+    "text": "8.6 错误约定\n\n\n\n状态码\n语义\n\n\n\n\n422\n未知事件类型、参数越界\n\n\n404\n事件不存在\n\n\n409\n状态机非法迁移（终态不可再操作）\n\n\n400\n领域错误（如非上报者撤回）\n\n\n\n完整字段约束（经纬度范围、枚举、长度上限）见 OpenAPI 契约，Swagger UI 在运行时挂于 /docs。",
+    "crumbs": [
+      "<span class='chapter-number'>8</span>  <span class='chapter-title'>接口参考</span>"
+    ]
+  }
+]

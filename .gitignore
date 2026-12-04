@@ -33,3 +33,9 @@ build/
 .DS_Store
 .idea/
 .vscode/
+
+# 前端
+frontend/node_modules/
+
+# Quarto 渲染产物（可重建）
+docs-book/book/

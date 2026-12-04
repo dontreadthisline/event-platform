@@ -1,0 +1,74 @@
+{
+  "timestamp": "20261202-181029",
+  "concurrency": 200,
+  "duration_s": 10.0,
+  "warmup_s": 8.0,
+  "results": [
+    {
+      "name": "A/report-hotspot",
+      "requests": 4944,
+      "qps": 479.1,
+      "p50_ms": 309.4,
+      "p95_ms": 1225.9,
+      "p99_ms": 1921.5,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "A/nearby-1k",
+      "requests": 3318,
+      "qps": 322.1,
+      "p50_ms": 362.9,
+      "p95_ms": 2529.7,
+      "p99_ms": 4761.5,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "B/report-hotspot",
+      "requests": 4755,
+      "qps": 460.8,
+      "p50_ms": 303.3,
+      "p95_ms": 1520.5,
+      "p99_ms": 2971.0,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "B/nearby-1k",
+      "requests": 4043,
+      "qps": 383.2,
+      "p50_ms": 373.5,
+      "p95_ms": 1583.2,
+      "p99_ms": 2429.8,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "C/report-hotspot",
+      "requests": 5490,
+      "qps": 532.0,
+      "p50_ms": 279.4,
+      "p95_ms": 1090.0,
+      "p99_ms": 1700.5,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "C/nearby-1k",
+      "requests": 7655,
+      "qps": 720.1,
+      "p50_ms": 265.4,
+      "p95_ms": 298.8,
+      "p99_ms": 367.2,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": false
+    }
+  ]
+}

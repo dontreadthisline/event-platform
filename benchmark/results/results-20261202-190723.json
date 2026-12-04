@@ -1,0 +1,173 @@
+{
+  "timestamp": "20261202-190723",
+  "concurrency": 200,
+  "duration_s": 45.0,
+  "warmup_s": 8.0,
+  "results": [
+    {
+      "name": "C/nearby-1k",
+      "requests": 16941,
+      "qps": 373.0,
+      "p50_ms": 333.5,
+      "p95_ms": 1583.7,
+      "p99_ms": 4332.9,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "C/nearby-5k",
+      "requests": 2724,
+      "qps": 56.9,
+      "p50_ms": 3579.8,
+      "p95_ms": 4214.2,
+      "p99_ms": 4376.7,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "C/tile-z8",
+      "requests": 2808,
+      "qps": 58.4,
+      "p50_ms": 3426.0,
+      "p95_ms": 4225.3,
+      "p99_ms": 4620.2,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "C/tile-z11",
+      "requests": 3158,
+      "qps": 66.3,
+      "p50_ms": 3036.8,
+      "p95_ms": 3709.7,
+      "p99_ms": 3916.1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "C/tile-z14",
+      "requests": 5187,
+      "qps": 110.2,
+      "p50_ms": 1794.6,
+      "p95_ms": 2168.7,
+      "p99_ms": 2402.3,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "B/nearby-1k",
+      "requests": 17641,
+      "qps": 389.0,
+      "p50_ms": 335.4,
+      "p95_ms": 1563.8,
+      "p99_ms": 3272.3,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "B/nearby-5k",
+      "requests": 7844,
+      "qps": 169.2,
+      "p50_ms": 1155.1,
+      "p95_ms": 1471.8,
+      "p99_ms": 2002.7,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "B/tile-z8",
+      "requests": 8174,
+      "qps": 177.3,
+      "p50_ms": 1062.3,
+      "p95_ms": 1603.0,
+      "p99_ms": 1789.1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "B/tile-z11",
+      "requests": 7735,
+      "qps": 167.1,
+      "p50_ms": 1164.5,
+      "p95_ms": 1537.2,
+      "p99_ms": 1824.0,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "B/tile-z14",
+      "requests": 9319,
+      "qps": 202.5,
+      "p50_ms": 995.0,
+      "p95_ms": 1043.1,
+      "p99_ms": 1078.4,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "B(4w)/nearby-1k",
+      "requests": 22207,
+      "qps": 489.8,
+      "p50_ms": 291.2,
+      "p95_ms": 1202.9,
+      "p99_ms": 1831.9,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "B(4w)/nearby-5k",
+      "requests": 7630,
+      "qps": 165.3,
+      "p50_ms": 1315.5,
+      "p95_ms": 2300.0,
+      "p99_ms": 2567.3,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "B(4w)/tile-z8",
+      "requests": 8782,
+      "qps": 190.8,
+      "p50_ms": 1173.9,
+      "p95_ms": 1937.8,
+      "p99_ms": 2225.6,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "B(4w)/tile-z11",
+      "requests": 8086,
+      "qps": 175.5,
+      "p50_ms": 1259.4,
+      "p95_ms": 2051.1,
+      "p99_ms": 2253.0,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "B(4w)/tile-z14",
+      "requests": 12004,
+      "qps": 261.4,
+      "p50_ms": 790.9,
+      "p95_ms": 1433.5,
+      "p99_ms": 1588.8,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    }
+  ]
+}

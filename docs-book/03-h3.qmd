@@ -1,0 +1,93 @@
+# H3：六边形如何铺满地球 {#sec-h3}
+
+::: {.callout-important title="本章问题"}
+瓦片回答"怎么查"，H3 回答"怎么聚"。为什么聚合要用六边形而不是延续瓦片的正方形？一个 64 位整数凭什么承载一只六边形的全部身份？
+:::
+
+H3 是 Uber 在 2018 年开源的全球空间索引，站在一个有二十多年历史的学术领域上——离散全球网格系统（DGGS）；Sahr、White 与 Kimerling 在 2003 年的综述（*Geodesic discrete global grid systems*）是它的直接学术前身。
+
+## 为什么是六边形
+
+正方形网格有八种邻居：四个边邻、四个对角邻——对角邻居的距离是边邻居的 $\sqrt{2}$ 倍。说"周围一圈"时，你其实在说一个十字形，不是圆。六边形只有六种邻居，**且六种邻居到中心的距离完全相等**：邻域膨胀是近似圆。
+
+对一个由各向同性的 GPS 误差（圆斑）驱动的系统，这是唯一诚实的选择：判重窗口吸收的是圆形的定位散布，供需热力渲染的是圆形的密度衰减。六边形的误差圆近似让"周围一圈"名副其实。
+
+```{=html}
+<svg viewBox="0 0 700 210" style="display:block;max-width:660px;margin:10px auto 6px;" role="img" aria-label="方形与六边形邻域对比">
+  <g transform="translate(110 100)">
+    <rect x="-22" y="-22" width="44" height="44" fill="#0e6b5c"/>
+    <g fill="#eef4f2" stroke="#0e6b5c" stroke-width="1.2">
+      <rect x="26" y="-22" width="44" height="44"/><rect x="-70" y="-22" width="44" height="44"/>
+      <rect x="-22" y="26" width="44" height="44"/><rect x="-22" y="-70" width="44" height="44"/>
+      <rect x="26" y="26" width="44" height="44"/><rect x="-70" y="26" width="44" height="44"/>
+      <rect x="26" y="-70" width="44" height="44"/><rect x="-70" y="-70" width="44" height="44"/>
+    </g>
+  </g>
+  <text x="110" y="185" text-anchor="middle" font-size="12" fill="#1c2b2d" font-family="'Kaiti SC','STKaiti',KaiTi,serif">正方形：8 邻，两种距离</text>
+  <text x="110" y="202" text-anchor="middle" font-size="10" fill="#9aa8a9" font-family="ui-monospace,Menlo,monospace">边 √1 · 对角 √2</text>
+  <g transform="translate(420 100)">
+    <polygon points="0,-26 22.5,-13 22.5,13 0,26 -22.5,13 -22.5,-13" fill="#0e6b5c"/>
+    <g fill="#eef4f2" stroke="#0e6b5c" stroke-width="1.2">
+      <polygon points="45,-39 67.5,-26 67.5,0 45,13 22.5,0 22.5,-26"/>
+      <polygon points="22.5,13 45,26 45,52 22.5,65 0,52 0,26"/>
+      <polygon points="-22.5,13 0,26 0,52 -22.5,65 -45,52 -45,26"/>
+      <polygon points="-45,-39 -22.5,-26 -22.5,0 -45,13 -67.5,0 -67.5,-26"/>
+      <polygon points="0,-52 22.5,-39 22.5,-13 0,0 -22.5,-13 -22.5,-39"/>
+      <polygon points="22.5,-13 45,0 45,26 22.5,39 0,26 0,0"/>
+    </g>
+  </g>
+  <text x="420" y="185" text-anchor="middle" font-size="12" fill="#1c2b2d" font-family="'Kaiti SC','STKaiti',KaiTi,serif">六边形：6 邻，等距</text>
+  <text x="420" y="202" text-anchor="middle" font-size="10" fill="#9aa8a9" font-family="ui-monospace,Menlo,monospace">邻域膨胀 ≈ 圆</text>
+  <text x="265" y="100" text-anchor="middle" font-size="13" fill="#5f7072" font-family="'Kaiti SC','STKaiti',KaiTi,serif">vs</text>
+</svg>
+```
+
+六边形的代价是做不到完美细分。正方形四分干净利落——父瓦片精确等于四张子瓦片拼合，LOD 缓存失效可以精确推导；六边形做不到——H3 的父子是**近似嵌套**：一个父格的七个子格不严格落在父格边界内。聚合场景（把 res 9 归并到 res 6 的桶）无损，精确包含关系没有。此外全球有 12 个二十面体顶点处放不下六边形，只能放五边形——这是球面几何的固有妥协，不是工程缺陷。
+
+## 十六档分辨率
+
+res 0 是 122 个基础格（洲际尺度，边长约 1100 公里），每降一档面积除以七，直到 res 15 的亚米级。本系统只用中间一小段：
+
+| 分辨率 | 格子尺度（边长） | 在本系统的角色 |
+| ---- | ---- | ---- |
+| res 0 | ~1107 km | 全球基础格（122 个） |
+| res 6 | ~3.2 km | z7–9 瓦片的聚合桶 |
+| res 8 | ~460 m | 路线走廊粗筛 |
+| res 9 | ~174 m | 事件判重、明细瓦片 |
+| res 15 | ~0.5 m | 最细档（本系统未用） |
+
+res 9 的百米粒度不是拍脑袋：两个用户上报同一事故，GPS 坐标天然差几十到几百米；百米格子加 k-ring 邻域正好吸收这种偏差——马路边两侧同格，隔壁路段不同格。
+
+## 六十四位里的一只六边形
+
+一个 H3 cell 是一个 64 位整数，位段从高到低：模式、分辨率、基础格编号、从粗到细的逐级行走方向。这个结构带来三个性质。
+
+**可逆**——cell ID 能取回格子中心坐标（带量化误差）。它不是坐标的指纹（hash），是格子的身份证。与 hash 相反：hash 把相近的输入打散（雪崩效应），H3 把相近的坐标折叠进同一个值——**这种碰撞正是目的**。判重、分桶、聚合，用的恰恰是"同格坍缩"。
+
+```{=html}
+<svg viewBox="0 0 700 120" style="display:block;max-width:660px;margin:10px auto 6px;" role="img" aria-label="H3 索引 64 位结构">
+  <g font-family="ui-monospace,Menlo,monospace" font-size="10.5" fill="#1c2b2d" text-anchor="middle">
+    <rect x="30" y="40" width="70" height="34" fill="#c2410c" opacity=".85" rx="3"/>
+    <rect x="104" y="40" width="52" height="34" fill="#0e6b5c" rx="3"/>
+    <rect x="160" y="40" width="96" height="34" fill="#eef4f2" stroke="#0e6b5c" rx="3"/>
+    <rect x="260" y="40" width="330" height="34" fill="#faf9f6" stroke="#9aa8a9" rx="3"/>
+    <rect x="594" y="40" width="76" height="34" fill="#f4f4f2" stroke="#9aa8a9" stroke-dasharray="3 3" rx="3"/>
+    <text x="65" y="61" fill="#fff">mode</text><text x="130" y="61" fill="#fff">res 4b</text>
+    <text x="208" y="61">base cell 7b</text><text x="425" y="61">digit₁ … digit₁₅（每级 3 bit 行走方向）</text>
+    <text x="632" y="61" fill="#9aa8a9">padding</text>
+  </g>
+  <g font-family="ui-monospace,Menlo,monospace" font-size="9.5" fill="#5f7072" text-anchor="middle">
+    <text x="65" y="92">bit 63–59</text><text x="130" y="92">58–55</text><text x="208" y="92">54–48</text><text x="425" y="92">47–0</text>
+  </g>
+  <text x="350" y="24" text-anchor="middle" font-size="12.5" fill="#1c2b2d" font-family="'Kaiti SC','STKaiti',KaiTi,serif">一只六边形住在 64 位里——例：0x8931aa475cbffff（res 9，北京国贸）</text>
+  <text x="65" y="112" text-anchor="middle" font-size="9.5" fill="#c2410c" font-family="'Kaiti SC','STKaiti',KaiTi,serif">改 res 字段</text>
+</svg>
+```
+
+**分层偏序**——同父的子格共享高位前缀，数值上落在连续区间，普通 btree 范围扫描就能做层级聚合。但数值大小不承载地理远近：排序按基础格编号与数字路径走，在地图上乱跳。远近比较要用 `grid_distance`（整数步数），不是 `<`。
+
+**空间关系变成整数运算**——"附近"是 `grid_disk(c, 1)` 展开的七个整数；"沿线"是路线离散化后的整数集合；"这一层级"是 `h3_to_parent` 归并。写库时算一次 cell 存进 bigint 列，之后所有空间问题都是 btree 的等值与集合判断。
+
+## 与瓦片的分工
+
+瓦片是"窗户"，H3 是"桶"：窗户定义在投影平面上（Web Mercator、精确四分、传输协议），桶定义在球面上（等积近似、七分、分析粒度）。两者思想同源——分层空间离散化——取舍相反：瓦片要数学的干净，六边形要采样的均匀。本系统让它们各守一层：瓦片协议管查询分片与缓存，H3 桶管聚合与判重。下一章先看这两套表示在代码里怎么落成五层结构，再回到查询本身。

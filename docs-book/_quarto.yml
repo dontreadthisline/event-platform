@@ -1,0 +1,28 @@
+project:
+  type: book
+  output-dir: book
+  resources: [resources, landing.html]
+
+book:
+  title: "事件的上报与消亡"
+  subtitle: "Traffic Event Platform — 交通事件上报与众验系统的设计推理"
+  description: "基于 PostgreSQL 的交通事件上报与众验系统设计之书：事件即数据、空间问题变成集合问题、透出即众验。数据来自真实 OSM 路网，结论经过压测检验。"
+  page-navigation: true
+  chapters:
+    - index.qmd
+    - 01-lifecycle.qmd
+    - 02-tiles.qmd
+    - 03-h3.qmd
+    - 04-architecture.qmd
+    - 05-funnels.qmd
+    - 06-index-boundary.qmd
+    - 07-benchmark.qmd
+    - 08-api.qmd
+
+format:
+  indigo-atlas-html:
+    code-copy: true
+    include-in-header: [back-to-landing.html, theme-override.html]
+    html-math-method:
+      method: katex
+      url: "resources/libs/katex/"

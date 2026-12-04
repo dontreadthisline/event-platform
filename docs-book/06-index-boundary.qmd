@@ -1,0 +1,65 @@
+# 索引即边界 {#sec-index-boundary}
+
+::: {.callout-important title="本章问题"}
+热数据的边界应该物化在哪里？为什么时间条件永远不能进索引谓词，而状态可以？
+:::
+
+事件系统的数据有一个天然的分界：活跃集（会被查询）与终态集（只等归档）。这个系统用一排部分索引把边界物化进了索引结构：
+
+```sql
+CREATE INDEX ... ON evt.event (h3_res9, type_code) WHERE status = 'ACTIVE';
+CREATE INDEX ... ON evt.event (geom) USING gist    WHERE status = 'ACTIVE';
+```
+
+`WHERE status = 'ACTIVE'` 不是查询优化，是**成员资格**的定义：事件状态迁移的那一瞬间，PostgreSQL 自动把它移出索引——终态行永远不进热路径扫描集，归档死数据无论积多厚都碰不到活跃查询。
+
+## 压测盖章
+
+```{=html}
+<svg viewBox="0 0 700 200" style="display:block;max-width:660px;margin:10px auto 6px;" role="img" aria-label="部分索引边界">
+  <rect x="30" y="30" width="640" height="140" fill="#f4f4f2" stroke="#9aa8a9" stroke-dasharray="4 4"/>
+  <text x="60" y="55" font-size="11" fill="#9aa8a9" font-family="'Kaiti SC','STKaiti',KaiTi,serif">终态海（EXPIRED / REJECTED / RESOLVED——等归档）</text>
+  <ellipse cx="350" cy="112" rx="180" ry="52" fill="#eef4f2" stroke="#0e6b5c" stroke-width="2"/>
+  <text x="350" y="105" text-anchor="middle" font-size="13" fill="#0e6b5c" font-weight="600" font-family="'Kaiti SC','STKaiti',KaiTi,serif">ACTIVE 岛（活跃集）</text>
+  <text x="350" y="126" text-anchor="middle" font-size="10" fill="#5f7072" font-family="ui-monospace,Menlo,monospace">WHERE status = 'ACTIVE'</text>
+  <g fill="#0e6b5c">
+    <circle cx="300" cy="112" r="3.5"/><circle cx="330" cy="100" r="3.5"/><circle cx="365" cy="118" r="3.5"/>
+    <circle cx="400" cy="104" r="3.5"/><circle cx="285" cy="125" r="3.5"/><circle cx="420" cy="125" r="3.5"/>
+  </g>
+  <circle cx="480" cy="140" r="4" fill="#c2410c"/>
+  <text x="497" y="144" font-size="10.5" fill="#c2410c" font-family="'Kaiti SC','STKaiti',KaiTi,serif">滞留行（已到期未扫）</text>
+  <path d="M482 140 L 545 140" stroke="#c2410c" stroke-width="1.2" stroke-dasharray="3 3"/>
+  <text x="548" y="144" font-size="10" fill="#c2410c" font-family="ui-monospace,Menlo,monospace">expire_at &gt; now</text>
+  <text x="350" y="190" text-anchor="middle" font-size="11.5" fill="#5f7072" font-family="'Kaiti SC','STKaiti',KaiTi,serif">索引层圈住整座岛；查询层再赶走扫描窗口内的滞留行</text>
+</svg>
+```
+
+这条设计经过正反两面验证：
+
+- **正面**：判重写路径在 3 万与 30 万总行下吞吐不变（336–488 QPS）——部分索引让扫描集与活跃集同量级、与总量无关。
+- **反面**：GIST 曾被建成全表索引——实现时唯一漏网的非部分索引——瓦片与大半径查询随总量线性劣化（z8 瓦片从 339 QPS 跌到 37）。修复为部分索引后，大半径查询吞吐翻倍（83 → 169 QPS）。
+
+设计文档承诺"全部热路径索引均限定 ACTIVE"，实现漏了一个，压测把它抓了出来。这是压测存在的第一理由：**承诺要有数字对账**。
+
+## 时间条件属于查询层
+
+`expire_at > now` 永远不能做索引谓词——PostgreSQL 要求谓词 IMMUTABLE：
+
+```
+ERROR: functions in index predicate must be marked IMMUTABLE
+```
+
+这不是能力限制，是语义保护。部分索引的成员资格在**行写入时求值一次，永不再算**——`now()` 持续流逝，谓词里的"现在"会在下一秒变成谎言。字面量时间戳可以建（字面量是 immutable 的），但那是静态快照：行集合冻结在建索引的时刻，连 TTL 扫描的 UPDATE 都赶不走已过期的行（扫描只改 status，字面量时间谓词依然成立）。
+
+所以完整活跃语义是两层，各司其职：
+
+```
+索引层：WHERE status = 'ACTIVE'        物化的活跃边界（状态迁移自动维护）
+查询层：AND expire_at > now             动态的现在（参数化传入）
+```
+
+status 挡住已否决事件（REJECTED 的事件往往还没到期，纯 expire 过滤会把它们透出去——正确性倒退）；expire_at 挡住扫描窗口内的滞留行（后台扫描每分钟才跑一轮，滞留为分钟级）。**状态性条件属于索引，时间性条件属于查询**——判据就一条：成员资格求值之后，条件还成立吗。
+
+## 联合索引的实测裁决
+
+`(status, expire_at)` 复合索引也实测过：TTL 扫描性能与部分索引等效（B-tree 定位 `('ACTIVE', ≤now)` 区间的代价一样），但体积 2.56 倍——它把终态死行也拖进了索引，且要一直拖到归档删行。部分索引赢在"状态一变就放手"。**索引不是越全越好，是越贴边界越好**。

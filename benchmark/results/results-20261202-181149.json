@@ -1,0 +1,30 @@
+{
+  "timestamp": "20261202-181149",
+  "concurrency": 200,
+  "duration_s": 10.0,
+  "warmup_s": 8.0,
+  "results": [
+    {
+      "name": "A/report-hotspot",
+      "requests": 5131,
+      "qps": 496.2,
+      "p50_ms": 300.5,
+      "p95_ms": 1169.0,
+      "p99_ms": 1841.6,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "A/nearby-1k",
+      "requests": 5903,
+      "qps": 573.1,
+      "p50_ms": 257.1,
+      "p95_ms": 1033.7,
+      "p99_ms": 1619.6,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+# 瓦片图的层级系统 {#sec-tiles}
+
+::: {.callout-important title="本章问题"}
+地图上的"缩放"在数据层意味着什么？为什么全球几十亿张瓦片可以用三个整数编址，且每张瓦片的查询代价近似恒定？
+:::
+
+地图在屏幕上的呈现依赖一个上世纪的发明：**金字塔切图**。
+
+## 三个整数的宇宙
+
+把地球投影成一张正方形（Web Mercator），z=0 时它是唯一一张 256×256 像素的图。z 每加一，每张图切成四张。于是在任意层级 z，世界由 $2^z \times 2^z$ 张瓦片组成——三个整数 $(z, x, y)$ 唯一确定一张。瓦片的地面尺度随 z 收缩：z=8 约 40 公里，z=14 约 2.4 公里，z=16 约 600 米（高纬度还会再缩，墨卡托的面积律）。
+
+```{=html}
+<svg viewBox="0 0 700 240" style="display:block;max-width:660px;margin:10px auto 6px;" role="img" aria-label="瓦片金字塔">
+  <defs><marker id="ar2" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#0e6b5c"/></marker></defs>
+  <g stroke="#0e6b5c" stroke-width="1.5" fill="#eef4f2">
+    <rect x="40" y="70" width="130" height="130"/>
+    <g fill="#faf9f6"><rect x="260" y="70" width="65" height="65"/><rect x="325" y="70" width="65" height="65"/><rect x="260" y="135" width="65" height="65"/><rect x="325" y="135" width="65" height="65"/></g>
+    <g fill="none" stroke-width="1"><rect x="490" y="70" width="32.5" height="32.5"/><rect x="522.5" y="70" width="32.5" height="32.5"/><rect x="490" y="102.5" width="32.5" height="32.5"/><rect x="522.5" y="102.5" width="32.5" height="32.5"/><rect x="490" y="135" width="32.5" height="32.5"/><rect x="522.5" y="135" width="32.5" height="32.5"/><rect x="490" y="167.5" width="32.5" height="32.5"/><rect x="522.5" y="167.5" width="32.5" height="32.5"/><rect x="555" y="70" width="32.5" height="32.5"/><rect x="555" y="102.5" width="32.5" height="32.5"/><rect x="555" y="135" width="32.5" height="32.5"/><rect x="555" y="167.5" width="32.5" height="32.5"/><rect x="587.5" y="70" width="32.5" height="32.5"/><rect x="587.5" y="102.5" width="32.5" height="32.5"/><rect x="587.5" y="135" width="32.5" height="32.5"/><rect x="587.5" y="167.5" width="32.5" height="32.5"/></g>
+  </g>
+  <g font-family="ui-monospace,Menlo,monospace" font-size="11" fill="#5f7072" text-anchor="middle">
+    <text x="105" y="60">z=0</text><text x="325" y="60">z=1</text><text x="538" y="60">z=2</text>
+  </g>
+  <path d="M190 135 H 245" stroke="#0e6b5c" stroke-width="1.4" marker-end="url(#ar2)" fill="none"/>
+  <path d="M410 135 H 475" stroke="#0e6b5c" stroke-width="1.4" marker-end="url(#ar2)" fill="none"/>
+  <g font-family="ui-monospace,Menlo,monospace" font-size="9.5" fill="#5f7072" text-anchor="middle">
+    <text x="105" y="135">2⁰ × 2⁰</text><text x="325" y="135">2¹ × 2¹</text><text x="538" y="145">2² × 2²</text>
+  </g>
+  <text x="350" y="228" text-anchor="middle" font-size="11.5" fill="#5f7072" font-family="'Kaiti SC','STKaiti',KaiTi,serif">每加一级每张切四张——三个整数 (z, x, y) 编址全球 2ᶻ×2ᶻ 张瓦片</text>
+</svg>
+```
+
+从三个整数到地理范围是一条纯算术：
+
+$$
+n_x = \frac{x}{2^z}, \qquad
+\lambda \in \left[360 n_x - 180,\; 360\left(n_x + \tfrac{1}{2^z}\right) - 180\right]
+$$
+
+从三个整数到地理范围：服务端把这步全部交给库内——SQL 里 `ST_Transform(ST_TileEnvelope(z, x, y), 4326)` 一次算出瓦片的经纬度矩形，应用层只传三个整数，Python 侧没有任何 Mercator 数学（经纬度到瓦片坐标的正向换算只出现在客户端与测试里，用来决定请求哪张 z/x/y）。
+放库内还是应用侧都合法——这里选库内，一是复用权威实现（Web Mercator 的
+y 翻转与 ±85.05° 极地裁剪细节容易写错），二是 PostGIS 已在依赖清单里，
+不新增实体；开销为函数级的微秒，不是决策因素。**瓦片查询的全部空间语义，
+就是三个整数算出的一个矩形。**
+
+这也是瓦片天然可分片、可缓存的原因：同一个 $(z, x, y)$ 永远算出同一个矩形，矩形相同则结果相同，结果相同则 CDN 可以无限缓存。查询被空间参数化了，缓存键就是 URL 本身。
+
+## LOD：缩放级别的代价守恒
+
+低层级的问题不是"要不要显示事件"，而是**显示多少**。z=8 视野是整座城市，把几万个事件点画上去既不可读也不可行。答案是聚合：z ≤ 12 的瓦片返回 H3 父桶的计数与类型分布（"这一片有三个事故、两处拥堵"），z ≥ 13 的瓦片才返回逐事件明细——此时单张瓦片只覆盖两公里，事件天然稀疏。
+
+这个设计有一个可以直接验证的性质：**每张瓦片的要素数近似恒定**。低层级瓦片大、聚合后几十个桶；高层级瓦片小、明细天然几十条。不管用户看全城还是看路口，单次查询的代价都是常数级的——LOD 因此对总数据量免疫。
+
+| 瓦片层级 z | 返回形态 | 单瓦片要素量级 |
+| ---- | ---- | ---- |
+| ≤ 6（城市级） | H3 res 4 桶聚合计数 | 几十桶 |
+| 7–12（区县/街区） | res 6–8 桶聚合 | 几十桶 |
+| ≥ 13（路口级） | 逐事件明细 | 几十条 |
+
+## 本系统的位置
+
+本系统不渲染瓦片，只做**数据源**：支持瓦片协议的空间查询语义（z/x/y → 范围 → 聚合或明细的 JSON），完整 MVT 瓦片由上层瓦片服务叠加渲染。
+
+这个分工在压测中被验证为必要：低层级聚合的扫描量与活跃集成正比（z8 全城瓦片单次约 13 毫秒——库内 bitmap 扫过全部活跃行再按父桶归并），高并发下数据库 CPU 是瓶颈（200 并发时吞吐上限约 58 QPS，排队延迟与 Little's law 精确吻合）。生产对策就是把低层级瓦片物化或交给 CDN，与在线库解耦。
+
+分工可以一句话说清：**瓦片管传输，H3 桶管聚合**——瓦片决定查哪块、缓存多久，H3 桶决定聚成多少个点。

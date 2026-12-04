@@ -1,0 +1,49 @@
+# 接口参考 {#sec-api}
+
+::: {.callout-note title="契约优先"}
+本章是人读的摘要；机器可读的契约在仓库 `docs/openapi.json`（OpenAPI 3.1，随 git 版本化）。接口变更后运行 `uv run python -m event_platform.api.export_openapi` 重新导出并提交。
+:::
+
+八个端点，前缀 `/v1`。鉴权、限流、用户体系由网关承担，不在本服务边界内。
+
+## 事件上报
+
+`POST /v1/events` —— 用户、挖掘、合作方统一入口。
+
+| 参数 | 类型 | 说明 |
+| ---- | ---- | ---- |
+| type_code | string | 事件类型（字典配置：JAM / ACCIDENT / ROAD_CLOSED / …） |
+| lng, lat | float | 事件位置 |
+| source | USER / MINED / PARTNER | 缺省 USER；MINED 携带 evidence |
+| occurred_at | datetime? | 观察时刻，缺省当前时间 |
+| road_segment_id | string? | 线性事件挂路（判重优先按路段） |
+
+响应：`event_id`、`merged`（判重命中并入则 true）、`score`、`expire_at`。同事务写审计与 outbox。
+
+## 众验
+
+`POST /v1/events/{id}/verdicts` —— 参数 `uid`、`verdict`（CONFIRM / DENY）、验证者位置 `lng, lat`（参与距离权重：500m 内 1.0，2km 外 0.2）。同一用户重复投票由唯一约束兜底，返回 `duplicate: true` 幂等。CONFIRM 续期；DENY 累计三人且无人确认则 REJECTED。
+
+## 路线召回
+
+`POST /v1/route/events` —— 主形态 `segment_ids`（路线的 segment 序列，整数 JOIN 直连透出路上事件）；可选周边：`corridor_m > 0` 且提供 `route` 几何时走廊扩展，未提供几何自动降级为仅直连。响应条目带 `on_route`、`needs_verification`、`weak_expose` 标记。
+
+## 查询
+
+`GET /v1/events/{id}` 事件详情（历史终态可查）。
+`GET /v1/tiles/{z}/{x}/{y}` 瓦片协议查询：z ≤ 12 返回 H3 父桶聚合计数（桶中心、类型分布），z ≥ 13 返回逐事件明细。本系统定位数据源，MVT 渲染归上层瓦片服务。
+
+## 撤回
+
+`POST /v1/events/{id}/withdraw` —— 上报者本人撤回，ACTIVE → RESOLVED。
+
+## 错误约定
+
+| 状态码 | 语义 |
+| ---- | ---- |
+| 422 | 未知事件类型、参数越界 |
+| 404 | 事件不存在 |
+| 409 | 状态机非法迁移（终态不可再操作） |
+| 400 | 领域错误（如非上报者撤回） |
+
+完整字段约束（经纬度范围、枚举、长度上限）见 OpenAPI 契约，Swagger UI 在运行时挂于 `/docs`。

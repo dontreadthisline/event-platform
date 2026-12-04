@@ -1,0 +1,30 @@
+<style>
+#evt-back-landing {
+  display: block; font: 500 12.5px ui-monospace, "SF Mono", Menlo, monospace;
+  color: #0e6b5c; text-decoration: none; padding: 3px 0 6px;
+  border-bottom: 1px solid rgba(14, 107, 92, .18); margin-bottom: 6px;
+}
+#evt-back-landing:hover { color: #0a5246; }
+#evt-back-landing .arr { margin-right: 4px; }
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var nav = document.getElementById('quarto-sidebar');
+  if (!nav || document.getElementById('evt-back-landing')) return;
+  var a = document.createElement('a');
+  a.id = 'evt-back-landing';
+  a.href = '../landing.html';
+  a.innerHTML = '<span class="arr">&larr;</span> 事件的上报与消亡';
+  nav.insertBefore(a, nav.firstChild);
+  var g = document.createElement('a');
+  g.id = 'evt-github';
+  g.href = 'https://github.com/map-explore/event-platform';
+  g.target = '_blank';
+  g.rel = 'noopener';
+  g.innerHTML = '<svg width="13" height="13" viewBox="0 0 16 16" style="vertical-align:-2px;margin-right:5px;fill:currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg> GitHub';
+  g.style.cssText = 'display:block;font:500 12.5px ui-monospace,Menlo,monospace;color:#5f7072;text-decoration:none;padding:4px 0 6px;border-bottom:1px solid rgba(14,107,92,.12);margin-bottom:6px;';
+  g.onmouseenter = function () { g.style.color = '#0e6b5c'; };
+  g.onmouseleave = function () { g.style.color = '#5f7072'; };
+  nav.insertBefore(g, nav.children[1] || null);
+});
+</script>

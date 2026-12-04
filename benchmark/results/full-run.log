@@ -1,0 +1,56 @@
+
+===== Tier A（活跃 10,000 / 终态 20,000） =====
+[seed] {'tier': 'A', 'active': 10000, 'terminal': 20000, 'total': 30000}
+  A/report-uniform             qps=   407.6 p50= 308.5ms p95=1485.9ms p99=3293.6ms err=0.0
+  A/report-hotspot             qps=   338.3 p50= 353.3ms p95=2003.0ms p99=4052.2ms err=0.0
+  A/report-mined               qps=   467.3 p50= 292.4ms p95=1304.5ms p99=2151.3ms err=0.0
+  A/verdict-spread             qps=   468.9 p50= 304.0ms p95=1256.4ms p99=1958.0ms err=0.0011
+  A/verdict-hot-event          qps=   386.0 p50= 334.6ms p95=1518.1ms p99=2963.0ms err=0.0
+  A/nearby-200                 qps=   473.2 p50= 296.4ms p95=1243.6ms p99=1913.9ms err=0.0
+  A/nearby-1k                  qps=   503.2 p50= 283.3ms p95=1162.7ms p99=1776.9ms err=0.0
+  A/nearby-5k                  qps=   385.2 p50= 297.6ms p95=1876.7ms p99=4972.8ms err=0.0
+  A/nearby-1k-verify           qps=   473.0 p50= 278.2ms p95=1246.3ms p99=2537.1ms err=0.0
+  A/detail                     qps=   558.6 p50= 256.3ms p95=1040.5ms p99=1666.1ms err=0.0
+  A/route-2k                   qps=   462.0 p50= 301.4ms p95=1287.7ms p99=2102.5ms err=0.0
+  A/route-10k                  qps=   427.6 p50= 325.0ms p95=1386.0ms p99=2244.6ms err=0.0
+  A/route-30k                  qps=   417.1 p50= 315.1ms p95=1409.8ms p99=2749.7ms err=0.0
+  A/tile-z8                    qps=   338.9 p50= 354.9ms p95=1937.3ms p99=4010.4ms err=0.0
+  A/tile-z11                   qps=   282.7 p50= 700.1ms p95= 789.1ms p99= 816.8ms err=0.0
+  A/tile-z14                   qps=   527.0 p50= 358.0ms p95= 490.6ms p99= 562.4ms err=0.0
+  A/mixed-73                   qps=   350.6 p50= 366.6ms p95=1831.8ms p99=3565.0ms err=0.0009
+
+===== Tier B（活跃 50,000 / 终态 50,000） =====
+[seed] {'tier': 'B', 'active': 50000, 'terminal': 50000, 'total': 100000}
+  B/report-uniform             qps=   456.0 p50= 306.7ms p95=1305.7ms p99=2098.8ms err=0.0
+  B/report-hotspot             qps=   488.3 p50= 291.3ms p95=1209.4ms p99=1919.0ms err=0.0
+  B/report-mined               qps=   325.8 p50= 385.2ms p95=1919.1ms p99=3699.1ms err=0.0
+  B/verdict-spread             qps=   346.6 p50= 346.2ms p95=1895.3ms p99=4208.2ms err=0.0
+  B/verdict-hot-event          qps=   335.7 p50= 362.3ms p95=1877.4ms p99=4683.8ms err=0.0
+  B/nearby-200                 qps=   457.5 p50= 289.2ms p95=1295.7ms p99=2580.2ms err=0.0
+  B/nearby-1k                  qps=   401.9 p50= 336.6ms p95=1520.5ms p99=2792.4ms err=0.0
+  B/nearby-5k                  qps=    83.2 p50=2385.2ms p95=3116.7ms p99=3371.9ms err=0.0
+  B/nearby-1k-verify           qps=   416.6 p50= 328.8ms p95=1450.0ms p99=2451.7ms err=0.0
+  B/detail                     qps=   519.4 p50= 274.3ms p95=1113.5ms p99=1762.1ms err=0.0
+  B/route-2k                   qps=   371.1 p50= 499.7ms p95= 807.6ms p99=1057.8ms err=0.0
+  B/route-10k                  qps=   265.4 p50= 434.2ms p95=2885.6ms p99=5296.1ms err=0.0
+  B/route-30k                  qps=   302.5 p50= 424.2ms p95=2225.6ms p99=4926.4ms err=0.0
+  B/tile-z8                    qps=   120.4 p50=1660.7ms p95=1947.9ms p99=2043.0ms err=0.0
+  B/tile-z11                   qps=   148.3 p50=1334.4ms p95=1639.6ms p99=1807.6ms err=0.0
+  B/tile-z14                   qps=   188.3 p50=1050.4ms p95=1247.3ms p99=1466.7ms err=0.0
+  B/mixed-73                   qps=   222.7 p50= 536.0ms p95=3097.3ms p99=5892.3ms err=0.0
+
+===== Tier C（活跃 100,000 / 终态 200,000） =====
+[seed] {'tier': 'C', 'active': 100000, 'terminal': 200000, 'total': 300000}
+  C/report-hotspot             qps=   383.7 p50= 342.1ms p95=1655.4ms p99=2925.1ms err=0.0
+  C/nearby-1k                  qps=   355.4 p50= 474.0ms p95=1047.7ms p99=3189.0ms err=0.0
+  C/route-10k                  qps=   355.0 p50= 522.2ms p95= 817.3ms p99=1027.3ms err=0.0
+  C/tile-z8                    qps=    36.6 p50=5439.8ms p95=6619.0ms p99=6983.6ms err=0.0
+  C/tile-z14                   qps=    78.3 p50=2573.8ms p95=3112.6ms p99=3390.7ms err=0.0
+  C/mixed-73                   qps=   153.3 p50=1109.7ms p95=2829.7ms p99=6385.0ms err=0.0
+
+===== 4-worker 对比（Tier B） =====
+[seed] {'tier': 'B', 'active': 50000, 'terminal': 50000, 'total': 100000}
+  B(4w)/report-hotspot         qps=   426.0 p50= 332.6ms p95=1377.9ms p99=2286.4ms err=0.0
+  B(4w)/mixed-73               qps=   183.0 p50= 739.2ms p95=3322.0ms p99=5183.5ms err=0.0
+
+结果已写入 /Users/didi/my_proj/map-explore/event-platform/benchmark/results/results-20261202-185136.json

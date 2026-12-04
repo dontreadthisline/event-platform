@@ -1,0 +1,26 @@
+
+===== Tier C（活跃 100,000 / 终态 200,000） =====
+[seed] {'tier': 'C', 'active': 100000, 'terminal': 200000, 'total': 300000}
+  C/nearby-1k                  qps=   373.0 p50= 333.5ms p95=1583.7ms p99=4332.9ms err=0.0
+  C/nearby-5k                  qps=    56.9 p50=3579.8ms p95=4214.2ms p99=4376.7ms err=0.0
+  C/tile-z8                    qps=    58.4 p50=3426.0ms p95=4225.3ms p99=4620.2ms err=0.0
+  C/tile-z11                   qps=    66.3 p50=3036.8ms p95=3709.7ms p99=3916.1ms err=0.0
+  C/tile-z14                   qps=   110.2 p50=1794.6ms p95=2168.7ms p99=2402.3ms err=0.0
+
+===== Tier B（活跃 50,000 / 终态 50,000） =====
+[seed] {'tier': 'B', 'active': 50000, 'terminal': 50000, 'total': 100000}
+  B/nearby-1k                  qps=   389.0 p50= 335.4ms p95=1563.8ms p99=3272.3ms err=0.0
+  B/nearby-5k                  qps=   169.2 p50=1155.1ms p95=1471.8ms p99=2002.7ms err=0.0
+  B/tile-z8                    qps=   177.3 p50=1062.3ms p95=1603.0ms p99=1789.1ms err=0.0
+  B/tile-z11                   qps=   167.1 p50=1164.5ms p95=1537.2ms p99=1824.0ms err=0.0
+  B/tile-z14                   qps=   202.5 p50= 995.0ms p95=1043.1ms p99=1078.4ms err=0.0
+
+===== 4-worker 对比（Tier B） =====
+[seed] {'tier': 'B', 'active': 50000, 'terminal': 50000, 'total': 100000}
+  B(4w)/nearby-1k              qps=   489.8 p50= 291.2ms p95=1202.9ms p99=1831.9ms err=0.0
+  B(4w)/nearby-5k              qps=   165.3 p50=1315.5ms p95=2300.0ms p99=2567.3ms err=0.0
+  B(4w)/tile-z8                qps=   190.8 p50=1173.9ms p95=1937.8ms p99=2225.6ms err=0.0
+  B(4w)/tile-z11               qps=   175.5 p50=1259.4ms p95=2051.1ms p99=2253.0ms err=0.0
+  B(4w)/tile-z14               qps=   261.4 p50= 790.9ms p95=1433.5ms p99=1588.8ms err=0.0
+
+结果已写入 /Users/didi/my_proj/map-explore/event-platform/benchmark/results/results-20261202-190723.json

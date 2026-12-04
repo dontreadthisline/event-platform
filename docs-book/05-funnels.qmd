@@ -1,0 +1,70 @@
+# 先集合，后几何 {#sec-funnels}
+
+::: {.callout-important title="本章问题"}
+判重、路线召回、瓦片聚合、周边走廊——四类查询形状各异，为什么共享同一个模式？漏斗的层数由什么决定？
+:::
+
+四类查询走同一条路径：**先集合，后几何**。
+
+```
+全表 30 万行 ── btree：cell IN (80 个整数) ──► 几十行候选 ── GIST：ST_DWithin ──► 命中
+                  （微秒级，与总量无关）              （毫秒级，球面距离精算）
+```
+
+## 粗筛：根本不做几何
+
+```{=html}
+<svg viewBox="0 0 700 190" style="display:block;max-width:660px;margin:10px auto 6px;" role="img" aria-label="两级过滤漏斗">
+  <defs><marker id="ar4" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#0e6b5c"/></marker></defs>
+  <polygon points="30,30 200,30 172,158 58,158" fill="#eef4f2" stroke="#0e6b5c" stroke-width="1.4"/>
+  <polygon points="240,58 350,58 336,130 254,130" fill="#f5f4ef" stroke="#0e6b5c" stroke-width="1.4"/>
+  <polygon points="390,80 470,80 470,108 390,108" fill="#0e6b5c"/>
+  <g font-family="ui-monospace,Menlo,monospace" font-size="11" fill="#1c2b2d" text-anchor="middle">
+    <text x="115" y="70">全表 30 万行</text>
+    <text x="115" y="88" font-size="9.5" fill="#5f7072">含 20 万终态死行</text>
+    <text x="295" y="88">几十行候选</text>
+    <text x="430" y="99" fill="#fff">命中</text>
+  </g>
+  <path d="M212 95 H 232" stroke="#0e6b5c" stroke-width="1.4" marker-end="url(#ar4)" fill="none"/>
+  <path d="M362 95 H 382" stroke="#0e6b5c" stroke-width="1.4" marker-end="url(#ar4)" fill="none"/>
+  <g font-size="11" fill="#5f7072" font-family="'Kaiti SC','STKaiti',KaiTi,serif">
+    <text x="222" y="82">btree</text><text x="372" y="82">GIST</text>
+  </g>
+  <g font-family="ui-monospace,Menlo,monospace" font-size="9.5" fill="#5f7072" text-anchor="middle">
+    <text x="115" y="180">cell IN (80 个整数) · 微秒级</text>
+    <text x="295" y="180">ST_DWithin 球面距离 · 毫秒级</text>
+    <text x="430" y="180">米级精确</text>
+  </g>
+  <text x="560" y="70" font-size="11" fill="#c2410c" font-family="'Kaiti SC','STKaiti',KaiTi,serif">粗筛不做几何</text>
+  <text x="560" y="88" font-size="11" fill="#c2410c" font-family="'Kaiti SC','STKaiti',KaiTi,serif">形状在集合范式</text>
+  <text x="560" y="106" font-size="11" fill="#c2410c" font-family="'Kaiti SC','STKaiti',KaiTi,serif">下不存在</text>
+</svg>
+```
+
+粗筛便宜，因为它根本不做几何运算。每行事件存着写入时算好的 `h3_res9`，查询是"这个整数在不在集合里"——和 `WHERE id IN (...)` 同一种运算。路线离散化后的格子拼成长条、L 形还是环形，查询形态不变：**不规则形状在集合范式下不存在**。
+
+邻格扩展（k-ring=1）吸收格子边界效应：事件压着格子的西北角、路线只擦过东南角时，两个格子不同但相邻——扩展后进入同一个集合。重叠靠 set 去重：整数集合的并天然幂等，一个事件只会被 WHERE 谓词评估一次。
+
+## 精筛：在几十行上做米级几何
+
+粗筛有粒度误差：格角上的事件在集合里，但可能离路线八百米。`ST_DWithin` 在漏斗末端的几十行上做米级球面距离判断，便宜且精确。对点类型的事件，bbox 相交即精确命中，一步到位。
+
+## 层数由查询形状决定
+
+为什么瓦片不需要 H3 粗筛？因为点查询的矩形选择性极好，GIST 一步到位。为什么路线需要？因为十公里折线的外接矩形覆盖几十平方公里，GIST 粗定位退化——必须先用整数集合把候选缩下来。**漏斗的层数由查询形状决定，不是越多越好**。
+
+| 查询 | 粗筛 | 精筛 | 层数 |
+| ---- | ---- | ---- | ---- |
+| 瓦片 | — | GIST `&&` bbox | 一层 |
+| 判重 | btree cell IN（含 k-ring） | 时间窗 + 类型过滤 | 一层半 |
+| 路线走廊 | btree cell IN + 邻格 | GIST `ST_DWithin` 线距离 | 两层 |
+
+## 排队论：长尾延迟的账
+
+单查询空载 13 毫秒的瓦片聚合，在 200 并发下吞吐上限 58 QPS，排队延迟约 3.4 秒——与 Little's law 精确吻合：
+
+$$
+W = \frac{L}{\lambda} = \frac{200}{58\,\mathrm{qps}} \approx 3.4\,\mathrm{s}
+$$
+
+长尾延迟先算这笔账：多数"慢"是排队，不是查询慢。吞吐的天花板在压测里被定位得很清楚——轻查询受应用层单进程串行化限制（4 worker 后吞吐 +22%），重 SQL 受数据库 CPU 约束（加 worker 无效，需缓存或物化）。两类瓶颈的解药完全不同，先诊断再下药。

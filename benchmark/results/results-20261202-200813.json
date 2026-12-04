@@ -1,0 +1,30 @@
+{
+  "timestamp": "20261202-200813",
+  "concurrency": 200,
+  "duration_s": 10.0,
+  "warmup_s": 8.0,
+  "results": [
+    {
+      "name": "B/report-hotspot",
+      "requests": 4004,
+      "qps": 387.6,
+      "p50_ms": 378.4,
+      "p95_ms": 1576.0,
+      "p99_ms": 2369.2,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    },
+    {
+      "name": "B/route-segment",
+      "requests": 3057,
+      "qps": 219.6,
+      "p50_ms": 470.7,
+      "p95_ms": 3705.1,
+      "p99_ms": 5428.7,
+      "errors": 0,
+      "error_rate": 0.0,
+      "saturated": true
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+@import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+@theme {
+  --color-primary: #0e6b5c;
+  --color-primary-foreground: #faf9f6;
+  --color-accent: #c2410c;
+  --color-muted: #5f7072;
+  --color-border: rgba(14, 107, 92, 0.18);
+  --font-kai: "Kaiti SC", "STKaiti", KaiTi, serif;
+}
+
+body {
+  @apply bg-[#faf9f6] text-[#1c2b2d];
+  font-family: -apple-system, "PingFang SC", "Noto Sans SC", sans-serif;
+}

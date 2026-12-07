@@ -4,7 +4,7 @@
 本章是人读的摘要；机器可读的契约在仓库 `docs/openapi.json`（OpenAPI 3.1，随 git 版本化）。接口变更后运行 `uv run python -m event_platform.api.export_openapi` 重新导出并提交。
 :::
 
-八个端点，前缀 `/v1`。鉴权、限流、用户体系由网关承担，不在本服务边界内。
+六个业务端点（另有一个 `GET /healthz` 健康检查），前缀 `/v1`。鉴权、限流、用户体系由网关承担，不在本服务边界内。空间类响应统一为 **GeoJSON FeatureCollection**——前端无须额外 SDK 即可 `source.setData()` 直接上屏。
 
 ## 事件上报
 
@@ -12,36 +12,47 @@
 
 | 参数 | 类型 | 说明 |
 | ---- | ---- | ---- |
-| type_code | string | 事件类型（字典配置：JAM / ACCIDENT / ROAD_CLOSED / …） |
-| lng, lat | float | 事件位置 |
+| type_code | string | 事件类型（字典配置：JAM / ACCIDENT / ROAD_CLOSED / CONSTRUCTION / WEATHER / …） |
+| lng, lat | float | 事件位置（±180 / ±90 校验） |
 | source | USER / MINED / PARTNER | 缺省 USER；MINED 携带 evidence |
 | occurred_at | datetime? | 观察时刻，缺省当前时间 |
 | road_segment_id | string? | 线性事件挂路（判重优先按路段） |
+| direction | int? | 方向编码 0–255 |
+| metadata / evidence | object? | 附加信息 / 挖掘证据 |
 
-响应：`event_id`、`merged`（判重命中并入则 true）、`score`、`expire_at`。同事务写审计与 outbox。
+响应：`event_id`、`merged`（判重命中并入则 true）、`status`、`score`、`expire_at`。同事务写审计与 outbox。状态码 201。
 
 ## 众验
 
-`POST /v1/events/{id}/verdicts` —— 参数 `uid`、`verdict`（CONFIRM / DENY）、验证者位置 `lng, lat`（参与距离权重：500m 内 1.0，2km 外 0.2）。同一用户重复投票由唯一约束兜底，返回 `duplicate: true` 幂等。CONFIRM 续期；DENY 累计三人且无人确认则 REJECTED。
+`POST /v1/events/{id}/verdicts` —— 参数 `uid`、`verdict`（CONFIRM / DENY）、验证者位置 `lng, lat`。距离权重三档：500 m 内 1.0、500 m–2 km 0.5、2 km 外 0.2；上报者本人权重归零（记录保留、计分无效）。同一用户重复投票由唯一约束兜底，返回 `duplicate: true` 幂等。CONFIRM 续期；DENY 累计三人且无人确认则 REJECTED。
 
 ## 路线召回
 
-`POST /v1/route/events` —— 主形态 `segment_ids`（路线的 segment 序列，整数 JOIN 直连透出路上事件）；可选周边：`corridor_m > 0` 且提供 `route` 几何时走廊扩展，未提供几何自动降级为仅直连。响应条目带 `on_route`、`needs_verification`、`weak_expose` 标记。
+`POST /v1/route/events` —— 主形态 `segment_ids`（路线的 segment 序列，整数 JOIN 直连透出路上事件）；可选周边：`corridor_m > 0`（上限 5000）且提供 `route` 几何（≥ 2 个点）时走廊扩展，未提供几何自动降级为仅直连。
 
-## 查询
+**响应为 GeoJSON FeatureCollection**：每个命中事件是一个 Point Feature，properties 携带 `event_id`、`type_code`、`score`、`on_route`（路上直连 / 周边走廊）、`needs_verification`、`weak_expose`、`distance_m`、`expire_at`。排序语义：路上的在前、周边在后，同类内弱透出置底。
 
-`GET /v1/events/{id}` 事件详情（历史终态可查）。
-`GET /v1/tiles/{z}/{x}/{y}` 瓦片协议查询：z ≤ 12 返回 H3 父桶聚合计数（桶中心、类型分布），z ≥ 13 返回逐事件明细。本系统定位数据源，MVT 渲染归上层瓦片服务。
+## 瓦片查询
 
-## 撤回
+`GET /v1/tiles/{z}/{x}/{y}` —— 瓦片协议的空间查询，**GeoJSON 双形态**：
 
-`POST /v1/events/{id}/withdraw` —— 上报者本人撤回，ACTIVE → RESOLVED。
+| 层级 | 返回形态 | properties |
+| ---- | ---- | ---- |
+| z ≤ 12 | Polygon FeatureCollection：H3 桶六边形边界（服务端 h3-py 预计算） | `n`（计数）、`types`（类型分布） |
+| z ≥ 13 | Point FeatureCollection：事件点 | `event_id`、`type_code`、`score`、`expire_at`、`needs_verification`、`weak_expose` |
+
+同一 `(z, x, y)` 结果确定，天然适配 CDN 缓存（缓存键即 URL）。本系统定位数据源，MVT 渲染归上层瓦片服务。
+
+## 详情与撤回
+
+`GET /v1/events/{id}` 事件详情（历史终态可查；明细瓦片同款透出字段）。
+`POST /v1/events/{id}/withdraw` —— 参数 `uid`，仅上报者本人可撤回（ACTIVE → RESOLVED）。
 
 ## 错误约定
 
 | 状态码 | 语义 |
 | ---- | ---- |
-| 422 | 未知事件类型、参数越界 |
+| 422 | 未知事件类型、参数越界（pydantic 校验层拦截） |
 | 404 | 事件不存在 |
 | 409 | 状态机非法迁移（终态不可再操作） |
 | 400 | 领域错误（如非上报者撤回） |

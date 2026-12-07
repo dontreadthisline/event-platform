@@ -181,17 +181,17 @@ footer .sp { margin-left: auto; font-family: var(--kai); color: var(--faint); }
         "沿线"变成整数 JOIN——几何计算被折叠进写入时的一次量化。</p>
       <div class="v">
         <svg width="330" height="185" viewBox="0 0 330 185">
-          <!-- k-ring 7 格 -->
-          <g transform="translate(84 92)">
-            <polygon class="hx" points="0,-34 30,-17 30,17 0,34 -30,17 -30,-17"/>
-            <polygon class="hx mid" points="60,-51 90,-34 90,0 60,17 30,0 30,-34"/>
-            <polygon class="hx mid" points="30,17 60,34 60,68 30,85 0,68 0,34"/>
-            <polygon class="hx mid" points="-30,17 0,34 0,68 -30,85 -60,68 -60,34"/>
-            <polygon class="hx mid" points="-60,-51 -30,-34 -30,0 -60,17 -90,0 -90,-34"/>
-            <polygon class="hx mid" points="0,-68 30,-51 30,-17 0,0 -30,-17 -30,-51"/>
-            <polygon class="hx mid" points="30,-17 60,0 60,34 30,51 0,34 0,0"/>
+          <!-- k-ring 7 格（pointy-top 蜂窝，邻居中心距 √3·r） -->
+          <g transform="translate(92 93)">
+            <polygon class="hx" points="0,-32 27.7,-16 27.7,16 0,32 -27.7,16 -27.7,-16"/>
+            <polygon class="hx mid" points="55.4,-32 83.1,-16 83.1,16 55.4,32 27.7,16 27.7,-16"/>
+            <polygon class="hx mid" points="27.7,-80 55.4,-64 55.4,-32 27.7,-16 0,-32 0,-64"/>
+            <polygon class="hx mid" points="-27.7,-80 0,-64 0,-32 -27.7,-16 -55.4,-32 -55.4,-64"/>
+            <polygon class="hx mid" points="-55.4,-32 -27.7,-16 -27.7,16 -55.4,32 -83.1,16 -83.1,-16"/>
+            <polygon class="hx mid" points="-27.7,16 0,32 0,64 -27.7,80 -55.4,64 -55.4,32"/>
+            <polygon class="hx mid" points="27.7,16 55.4,32 55.4,64 27.7,80 0,64 0,32"/>
             <text x="0" y="4" text-anchor="middle" class="flow-label">上报</text>
-            <text x="52" y="-24" text-anchor="middle" class="flow-label" font-size="8">k=1</text>
+            <text x="48" y="-46" text-anchor="middle" class="flow-label" font-size="8">k=1</text>
           </g>
           <!-- 箭头 -->
           <path class="edge" d="M180 92 H 218" marker-end="url(#ar)"/>
@@ -244,18 +244,20 @@ footer .sp { margin-left: auto; font-family: var(--kai); color: var(--faint); }
   <h2>八章，一条生死线</h2>
   <p class="lead">从事件的一生出发，经过两次范式转换，抵达索引的边界</p>
   <svg class="route" viewBox="0 0 780 90" aria-hidden="true">
-    <path class="edge" stroke-dasharray="2 6" d="M30 45 H 750"/>
-    <g fill="var(--accent)"><circle cx="30" cy="45" r="4"/><circle cx="150" cy="45" r="4"/>
-      <circle cx="270" cy="45" r="4"/><circle cx="390" cy="45" r="4"/>
-      <circle cx="510" cy="45" r="4"/><circle cx="630" cy="45" r="4"/>
-      <circle cx="750" cy="45" r="6" fill="var(--signal)"/></g>
+    <path class="edge" stroke-dasharray="2 6" d="M30 45 H 725"/>
+    <g fill="var(--accent)"><circle cx="30" cy="45" r="4"/><circle cx="118" cy="45" r="4"/>
+      <circle cx="206" cy="45" r="4"/><circle cx="294" cy="45" r="4"/><circle cx="382" cy="45" r="4"/>
+      <circle cx="470" cy="45" r="4"/><circle cx="558" cy="45" r="4"/><circle cx="646" cy="45" r="4"/>
+      <circle cx="725" cy="45" r="6" fill="var(--signal)"/></g>
     <text x="30" y="26" text-anchor="middle" class="flow-label" font-size="9">出生</text>
-    <text x="150" y="26" text-anchor="middle" class="flow-label" font-size="9">判重</text>
-    <text x="270" y="26" text-anchor="middle" class="flow-label" font-size="9">透出</text>
-    <text x="390" y="26" text-anchor="middle" class="flow-label" font-size="9">众验</text>
-    <text x="510" y="26" text-anchor="middle" class="flow-label" font-size="9">架构</text>
-    <text x="630" y="26" text-anchor="middle" class="flow-label" font-size="9">压测</text>
-    <text x="750" y="26" text-anchor="middle" class="flow-label" font-size="9" fill="var(--signal)">消亡</text>
+    <text x="118" y="26" text-anchor="middle" class="flow-label" font-size="9">事件一生</text>
+    <text x="206" y="26" text-anchor="middle" class="flow-label" font-size="9">瓦片</text>
+    <text x="294" y="26" text-anchor="middle" class="flow-label" font-size="9">H3</text>
+    <text x="382" y="26" text-anchor="middle" class="flow-label" font-size="9">架构</text>
+    <text x="470" y="26" text-anchor="middle" class="flow-label" font-size="9">漏斗</text>
+    <text x="558" y="26" text-anchor="middle" class="flow-label" font-size="9">索引</text>
+    <text x="646" y="26" text-anchor="middle" class="flow-label" font-size="9">压测</text>
+    <text x="725" y="26" text-anchor="middle" class="flow-label" font-size="9" fill="var(--signal)">接口</text>
   </svg>
   <div class="chap-list">
     <a href="01-lifecycle.html" data-bl="1"><div class="chap"><span class="no">第 1 章</span><span class="t">事件的一生</span><span class="d">状态机 · TTL · 信任的算术</span></div></a>
@@ -272,7 +274,7 @@ footer .sp { margin-left: auto; font-family: var(--kai); color: var(--faint); }
 <footer>
   <div class="wrap">
     <span>Traffic Event Platform · PostgreSQL + PostGIS + H3</span>
-    <span><a href="index.html" data-bl="1">书</a> · <a href="04-architecture.html" data-bl="1">架构</a> · <a href="07-benchmark.html" data-bl="1">压测</a> · <a href="08-api.html" data-bl="1">接口</a> · <a href="https://github.com/map-explore/event-platform">GitHub</a></span>
+    <span><a href="index.html" data-bl="1">书</a> · <a href="04-architecture.html" data-bl="1">架构</a> · <a href="07-benchmark.html" data-bl="1">压测</a> · <a href="08-api.html" data-bl="1">接口</a> · <a href="https://github.com/dontreadthisline/event-platform">GitHub</a></span>
     <span class="sp">事件终将消亡</span>
   </div>
 </footer>
@@ -284,13 +286,23 @@ const io = new IntersectionObserver((es) => {
 document.querySelectorAll('.insight, .chapters').forEach((el) => io.observe(el));
 </script>
 <script>
-// 双模式链接自适应：quarto preview（输出挂根）用无前缀；静态 serve（docs-book 根）加 book/ 前缀
+// 三模式链接自适应：
+//   1) quarto preview（输出挂根，/book/ 路径）——链接保持无前缀
+//   2) 静态 serve（docs-book 根）——加 book/ 前缀
+//   3) GitHub Pages 根部署（落地页即 index.html）——书首页是 book.html
 document.addEventListener('DOMContentLoaded', function () {
-  var inServe = location.pathname.indexOf('/docs-book/') !== -1;
-  if (!inServe) return;
-  document.querySelectorAll('a[data-bl]').forEach(function (a) {
-    a.href = 'book/' + a.getAttribute('href');
-  });
+  var path = location.pathname;
+  if (path.indexOf('/docs-book/') !== -1) {
+    // 静态 serve docs-book 根：书产物在 book/ 子目录
+    document.querySelectorAll('a[data-bl]').forEach(function (a) {
+      a.href = 'book/' + a.getAttribute('href');
+    });
+  } else {
+    // GitHub Pages 根部署：落地页即 index.html，书首页是 book.html，章节页在根
+    document.querySelectorAll('a[data-bl]').forEach(function (a) {
+      if (a.getAttribute('href') === 'index.html') a.href = 'book.html';
+    });
+  }
 });
 </script>
 </body>

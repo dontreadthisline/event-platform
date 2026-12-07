@@ -4,14 +4,19 @@
 热数据的边界应该物化在哪里？为什么时间条件永远不能进索引谓词，而状态可以？
 :::
 
-事件系统的数据有一个天然的分界：活跃集（会被查询）与终态集（只等归档）。这个系统用一排部分索引把边界物化进了索引结构：
+事件系统的数据有一个天然的分界：活跃集（会被查询）与终态集（只等归档）。这个系统用一排部分索引把边界物化进了索引结构（`migrations/001_init.sql` 全清单）：
 
 ```sql
-CREATE INDEX ... ON evt.event (h3_res9, type_code) WHERE status = 'ACTIVE';
-CREATE INDEX ... ON evt.event (geom) USING gist    WHERE status = 'ACTIVE';
+CREATE INDEX idx_event_res9_type_active  ON evt.event (h3_res9, type_code) WHERE status = 'ACTIVE';
+CREATE INDEX idx_event_res8_active       ON evt.event (h3_res8)            WHERE status = 'ACTIVE';
+CREATE INDEX idx_event_expire_active     ON evt.event (expire_at)          WHERE status = 'ACTIVE';
+CREATE INDEX idx_event_geom_active       ON evt.event USING gist (geom)    WHERE status = 'ACTIVE';
+CREATE INDEX idx_event_segment_active    ON evt.event (road_segment_id)
+    WHERE road_segment_id IS NOT NULL AND status = 'ACTIVE';
+CREATE INDEX idx_outbox_unprocessed      ON evt.outbox (id) WHERE processed_at IS NULL;
 ```
 
-`WHERE status = 'ACTIVE'` 不是查询优化，是**成员资格**的定义：事件状态迁移的那一瞬间，PostgreSQL 自动把它移出索引——终态行永远不进热路径扫描集，归档死数据无论积多厚都碰不到活跃查询。
+六条索引各有热路径：判重走 `(h3_res9, type_code)`、路线走廊走 `h3_res8`、TTL 扫描走 `expire_at`、瓦片与区域查询走 GIST、segment 直连走 `road_segment_id`、outbox drain 走未处理行。`WHERE status = 'ACTIVE'` 不是查询优化，是**成员资格**的定义：事件状态迁移的那一瞬间，PostgreSQL 自动把它移出索引——终态行永远不进热路径扫描集，归档死数据无论积多厚都碰不到活跃查询。
 
 ## 压测盖章
 
@@ -27,9 +32,8 @@ CREATE INDEX ... ON evt.event (geom) USING gist    WHERE status = 'ACTIVE';
     <circle cx="400" cy="104" r="3.5"/><circle cx="285" cy="125" r="3.5"/><circle cx="420" cy="125" r="3.5"/>
   </g>
   <circle cx="480" cy="140" r="4" fill="#c2410c"/>
-  <text x="497" y="144" font-size="10.5" fill="#c2410c" font-family="'Kaiti SC','STKaiti',KaiTi,serif">滞留行（已到期未扫）</text>
-  <path d="M482 140 L 545 140" stroke="#c2410c" stroke-width="1.2" stroke-dasharray="3 3"/>
-  <text x="548" y="144" font-size="10" fill="#c2410c" font-family="ui-monospace,Menlo,monospace">expire_at &gt; now</text>
+  <text x="492" y="158" font-size="10.5" fill="#c2410c" font-family="'Kaiti SC','STKaiti',KaiTi,serif">滞留行（已到期未扫）</text>
+  <text x="492" y="174" font-size="10" fill="#c2410c" font-family="ui-monospace,Menlo,monospace">expire_at &gt; now</text>
   <text x="350" y="190" text-anchor="middle" font-size="11.5" fill="#5f7072" font-family="'Kaiti SC','STKaiti',KaiTi,serif">索引层圈住整座岛；查询层再赶走扫描窗口内的滞留行</text>
 </svg>
 ```
@@ -58,7 +62,7 @@ ERROR: functions in index predicate must be marked IMMUTABLE
 查询层：AND expire_at > now             动态的现在（参数化传入）
 ```
 
-status 挡住已否决事件（REJECTED 的事件往往还没到期，纯 expire 过滤会把它们透出去——正确性倒退）；expire_at 挡住扫描窗口内的滞留行（后台扫描每分钟才跑一轮，滞留为分钟级）。**状态性条件属于索引，时间性条件属于查询**——判据就一条：成员资格求值之后，条件还成立吗。
+status 挡住已否决事件（REJECTED 的事件往往还没到期，纯 expire 过滤会把它们透出去——正确性倒退）；expire_at 挡住扫描窗口内的滞留行（后台扫描 30 秒一轮，滞留至多半分钟）。**状态性条件属于索引，时间性条件属于查询**——判据就一条：成员资格求值之后，条件还成立吗。
 
 ## 联合索引的实测裁决
 

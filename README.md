@@ -2,8 +2,8 @@
 
 交通事件上报与众验系统（设计文档：`~/Desktop/TrafficEventPlatform.md`）的可运行实现。
 
-**入口**：[设计之书](docs/book.md)（六章叙事版设计推理，含瓦片层级系统与 H3 原理两章）·
-[落地页](docs/landing.html)（一页浓缩，浏览器直接打开）
+**入口**：[设计之书](docs/book.html)（八章叙事版设计推理，含瓦片层级系统与 H3 原理两章）·
+[落地页](docs/index.html)（一页浓缩，浏览器直接打开；GitHub Pages 部署根页）
 
 技术栈：Python 3.14（uv 管理）· FastAPI · PostgreSQL 17 + PostGIS + h3-pg · psycopg3 · h3-py
 
@@ -20,7 +20,7 @@ src/event_platform/
 ├── application/       应用层（用例编排，只依赖 domain）
 │   ├── report_event.py     上报：判重查询 → 命中并入 / 新建
 │   ├── submit_verdict.py   众验：距离权重 → 聚合裁决 → 事务保存（幂等）
-│   ├── query_events.py     周边召回 / 路线走廊召回（离散化 + 两级过滤）
+│   ├── query_events.py     路线召回（segment 直连 + 可选 H3 走廊两级过滤）
 │   └── ttl_sweep.py        TTL 扫描
 ├── infrastructure/    基础设施层（实现 domain 端口）
 │   ├── pg_repositories.py  PG 仓储（事务边界收敛于此）
@@ -69,11 +69,10 @@ uv run uvicorn event_platform.api.main:app --port 8300
 | ---- | ---- | ---- |
 | POST | `/v1/events` | 上报（判重合并：H3 k-ring + 类型 + 时间窗） |
 | GET | `/v1/events/{id}` | 事件详情 |
-| GET | `/v1/events?lng&lat&radius_m&types&needs_verification` | 周边召回 / 待验证下发 |
 | POST | `/v1/events/{id}/verdicts` | 众验提交（CONFIRM 续期 / DENY 阈值关闭，幂等） |
 | POST | `/v1/events/{id}/withdraw` | 上报者撤回 |
-| POST | `/v1/route/events` | 路线召回：主形态 segment 直连；可选周边走廊（corridor_m > 0 且提供几何，可降级） |
-| GET | `/v1/tiles/{z}/{x}/{y}` | 瓦片协议查询：低层级 H3 父桶聚合计数、高层级事件明细（JSON 数据源，供上层瓦片服务叠加） |
+| POST | `/v1/route/events` | 路线召回：主形态 segment 直连；可选周边走廊（corridor_m > 0 且提供几何，可降级）。响应为 GeoJSON Point FeatureCollection |
+| GET | `/v1/tiles/{z}/{x}/{y}` | 瓦片协议查询：z ≤ 12 返回 H3 桶聚合（Polygon 六边形边界 + 计数）、z ≥ 13 返回事件明细（Point）——GeoJSON FeatureCollection，供上层瓦片服务叠加渲染 |
 
 与文档的已知差异：路线召回因 polyline 载荷长度由 GET 调整为 POST；
 TTL 扫描与 outbox 消费以后台任务替代 pg_cron / PGMQ Worker（生产环境替换）；

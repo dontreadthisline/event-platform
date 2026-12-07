@@ -305,7 +305,7 @@ document.addEventListener('DOMContentLoaded', function () {
   nav.insertBefore(a, nav.firstChild);
   var g = document.createElement('a');
   g.id = 'evt-github';
-  g.href = 'https://github.com/map-explore/event-platform';
+  g.href = 'https://github.com/dontreadthisline/event-platform';
   g.target = '_blank';
   g.rel = 'noopener';
   g.innerHTML = '<svg width="13" height="13" viewBox="0 0 16 16" style="vertical-align:-2px;margin-right:5px;fill:currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg> GitHub';
@@ -415,7 +415,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
       <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./index.html">关于这本书</a></li></ol></nav>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./book.html">关于这本书</a></li></ol></nav>
         <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
       <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
@@ -430,7 +430,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
   <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
     <div class="pt-lg-2 mt-2 text-left sidebar-header">
     <div class="sidebar-title mb-0 py-0">
-      <a href="./">事件的上报与消亡</a> 
+      <a href="./book.html">事件的上报与消亡</a> 
     </div>
       </div>
         <div class="mt-2 flex-shrink-0 align-items-center">
@@ -442,7 +442,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
     <ul class="list-unstyled mt-1">
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="./index.html" class="sidebar-item-text sidebar-link active">
+  <a href="./book.html" class="sidebar-item-text sidebar-link active">
  <span class="menu-text">关于这本书</span></a>
   </div>
 </li>
@@ -547,7 +547,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <p><strong>一条注定消亡的信息，如何在有生之年被正确地信任。</strong></p>
 </blockquote>
 <p>大多数系统被设计来保存事实；这个系统被设计来送别事实。一次拥堵平均存活三十分钟，一次路面危险物不到一小时，一场施工的寿命以天计。交通事件的本质是<strong>会消亡的信息</strong>——你需要在上报的那一刻抓住它，在它存活的窗口里验证它、透出它，然后看着它过期。系统的全部设计都围绕这条生死线展开。</p>
-<p>它不是教学玩具：数据来自真实的 OSM 路网（北京五万点位、五千条道路），结论经过压测检验（GIST 部分索引让大半径查询吞吐翻倍、判重写路径在十万级数据下吞吐不变），每一次设计承诺都有对应的验证数字。</p>
+<p>它不是教学玩具：数据来自真实的 OSM 路网（北京五万点位、五千七百条道路），结论经过压测检验（GIST 部分索引让大半径查询吞吐翻倍、判重写路径在十万级数据下吞吐不变），每一次设计承诺都有对应的验证数字。</p>
 <section id="三条主线" class="level2">
 <h2 class="anchored" data-anchor-id="三条主线">三条主线</h2>
 <p><strong>事件即数据</strong>——事件不是流经系统的消息，而是带生命周期的一等实体：状态机、TTL、置信度分数都长在数据上，权威存储是 PostgreSQL 一张表。</p>
@@ -556,23 +556,25 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 </section>
 <section id="全书结构一条生死线" class="level2">
 <h2 class="anchored" data-anchor-id="全书结构一条生死线">全书结构：一条生死线</h2>
-<svg viewbox="0 0 720 110" style="display:block;max-width:680px;margin:18px auto 8px;" role="img" aria-label="全书章节路线">
-  <path d="M40 55 H 680" stroke="#0e6b5c" stroke-width="1.6" stroke-dasharray="2 6" fill="none"></path>
+<svg viewbox="0 0 760 150" style="display:block;max-width:720px;margin:18px auto 8px;" role="img" aria-label="全书章节路线">
+  <path d="M40 62 H 700" stroke="#0e6b5c" stroke-width="1.6" stroke-dasharray="2 6" fill="none"></path>
   <g fill="#0e6b5c">
-    <circle cx="40" cy="55" r="4.5"></circle><circle cx="140" cy="55" r="4.5"></circle><circle cx="240" cy="55" r="4.5"></circle>
-    <circle cx="340" cy="55" r="4.5"></circle><circle cx="440" cy="55" r="4.5"></circle><circle cx="540" cy="55" r="4.5"></circle>
-    <circle cx="660" cy="55" r="6" fill="#c2410c"></circle>
+    <circle cx="40" cy="62" r="4.5"></circle><circle cx="128" cy="62" r="4.5"></circle><circle cx="216" cy="62" r="4.5"></circle>
+    <circle cx="304" cy="62" r="4.5"></circle><circle cx="392" cy="62" r="4.5"></circle><circle cx="480" cy="62" r="4.5"></circle>
+    <circle cx="568" cy="62" r="4.5"></circle><circle cx="656" cy="62" r="4.5"></circle>
+    <circle cx="720" cy="62" r="6" fill="#c2410c"></circle>
   </g>
   <g font-size="11" fill="#5f7072" font-family="ui-monospace,Menlo,monospace" text-anchor="middle">
-    <text x="40" y="30">出生</text><text x="140" y="30">事件一生</text><text x="240" y="30">瓦片层级</text>
-    <text x="340" y="30">六边形索引</text><text x="440" y="30">两个漏斗</text><text x="540" y="30">索引边界</text>
-    <text x="660" y="30" fill="#c2410c">验证</text>
+    <text x="40" y="38">出生</text><text x="128" y="38">事件一生</text><text x="216" y="38">瓦片层级</text>
+    <text x="304" y="38">六边形索引</text><text x="392" y="38">五层架构</text><text x="480" y="38">两个漏斗</text>
+    <text x="568" y="38">索引边界</text><text x="656" y="38">压测</text>
+    <text x="720" y="38" fill="#c2410c">接口</text>
   </g>
   <g font-size="12.5" fill="#1c2b2d" font-family="'Kaiti SC','STKaiti',KaiTi,serif" text-anchor="middle">
-    <text x="90" y="90">生命周期模型</text><text x="290" y="90">两次表示法选择</text>
-    <text x="490" y="90">查询与存储的落地</text>
+    <text x="84" y="98">生命周期模型</text><text x="260" y="98">两次表示法选择</text>
+    <text x="436" y="98">结构与依赖</text><text x="624" y="98">查询与存储落地 · 对账</text>
   </g>
-  <path d="M90 80 V 70 M290 80 V 70 M490 80 V 70" stroke="#9aa8a9" stroke-width="1"></path>
+  <path d="M84 88 V 78 M260 88 V 78 M436 88 V 78 M624 88 V 78" stroke="#9aa8a9" stroke-width="1"></path>
 </svg>
 <p>第 1 章立生命周期模型；第 2、3 章讲两种表示法（瓦片金字塔与六边形网格）；第 4 章是五层结构与依赖方向；第 5 章回到查询本身（先集合后几何）；第 6 章落到存储边界（部分索引）；第 7 章是压测数据，第 8 章是接口参考——设计与承诺都在数字里对账。</p>
 <p>读它的前提只有一个：你写过数据库应用，想看清每个决定的来处。书中只摘核心片段与关键数字，压测与接口两章把数据摆在了书里。</p>

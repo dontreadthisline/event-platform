@@ -306,7 +306,7 @@ document.addEventListener('DOMContentLoaded', function () {
   nav.insertBefore(a, nav.firstChild);
   var g = document.createElement('a');
   g.id = 'evt-github';
-  g.href = 'https://github.com/map-explore/event-platform';
+  g.href = 'https://github.com/dontreadthisline/event-platform';
   g.target = '_blank';
   g.rel = 'noopener';
   g.innerHTML = '<svg width="13" height="13" viewBox="0 0 16 16" style="vertical-align:-2px;margin-right:5px;fill:currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg> GitHub';
@@ -474,7 +474,7 @@ window.Quarto = {
   <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
     <div class="pt-lg-2 mt-2 text-left sidebar-header">
     <div class="sidebar-title mb-0 py-0">
-      <a href="./">事件的上报与消亡</a> 
+      <a href="./book.html">事件的上报与消亡</a> 
     </div>
       </div>
         <div class="mt-2 flex-shrink-0 align-items-center">
@@ -486,7 +486,7 @@ window.Quarto = {
     <ul class="list-unstyled mt-1">
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="./index.html" class="sidebar-item-text sidebar-link">
+  <a href="./book.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">关于这本书</span></a>
   </div>
 </li>
@@ -549,8 +549,10 @@ window.Quarto = {
    
   <ul>
   <li><a href="#三个整数的宇宙" id="toc-三个整数的宇宙" class="nav-link active" data-scroll-target="#三个整数的宇宙"><span class="header-section-number">2.1</span> 三个整数的宇宙</a></li>
-  <li><a href="#lod缩放级别的代价守恒" id="toc-lod缩放级别的代价守恒" class="nav-link" data-scroll-target="#lod缩放级别的代价守恒"><span class="header-section-number">2.2</span> LOD：缩放级别的代价守恒</a></li>
-  <li><a href="#本系统的位置" id="toc-本系统的位置" class="nav-link" data-scroll-target="#本系统的位置"><span class="header-section-number">2.3</span> 本系统的位置</a></li>
+  <li><a href="#从三个整数到地理范围两行公式" id="toc-从三个整数到地理范围两行公式" class="nav-link" data-scroll-target="#从三个整数到地理范围两行公式"><span class="header-section-number">2.2</span> 从三个整数到地理范围：两行公式</a></li>
+  <li><a href="#本系统算式交给库内" id="toc-本系统算式交给库内" class="nav-link" data-scroll-target="#本系统算式交给库内"><span class="header-section-number">2.3</span> 本系统：算式交给库内</a></li>
+  <li><a href="#lod缩放级别的代价守恒" id="toc-lod缩放级别的代价守恒" class="nav-link" data-scroll-target="#lod缩放级别的代价守恒"><span class="header-section-number">2.4</span> LOD：缩放级别的代价守恒</a></li>
+  <li><a href="#本系统的位置geojson-数据源" id="toc-本系统的位置geojson-数据源" class="nav-link" data-scroll-target="#本系统的位置geojson-数据源"><span class="header-section-number">2.5</span> 本系统的位置：GeoJSON 数据源</a></li>
   </ul>
 </nav>
     </div>
@@ -586,13 +588,13 @@ window.Quarto = {
 </div>
 </div>
 <div class="callout-body-container callout-body">
-<p>地图上的”缩放”在数据层意味着什么？为什么全球几十亿张瓦片可以用三个整数编址，且每张瓦片的查询代价近似恒定？</p>
+<p>地图上的”缩放”在数据层意味着什么？为什么全球几十亿张瓦片可以用三个整数编址，且每张瓦片的查询代价近似恒定？Web Mercator 的 ±85.05° 截断为什么恰好是这个数？</p>
 </div>
 </div>
-<p>地图在屏幕上的呈现依赖一个上世纪的发明：<strong>金字塔切图</strong>。</p>
+<p>地图在屏幕上的呈现依赖一个上世纪的发明：<strong>金字塔切图</strong>。一切从两个朴素约束出发：屏幕只有几百万像素，而世界的细节是无限的——全尺寸的”博尔赫斯地图”永远画不完。唯一的出路是<strong>按视野的粗细分级供图</strong>（LOD），而分级供图的编址方案必须便宜到三个整数。</p>
 <section id="三个整数的宇宙" class="level2" data-number="2.1">
 <h2 data-number="2.1" class="anchored" data-anchor-id="三个整数的宇宙"><span class="header-section-number">2.1</span> 三个整数的宇宙</h2>
-<p>把地球投影成一张正方形（Web Mercator），z=0 时它是唯一一张 256×256 像素的图。z 每加一，每张图切成四张。于是在任意层级 z，世界由 <span class="math inline">2^z \times 2^z</span> 张瓦片组成——三个整数 <span class="math inline">(z, x, y)</span> 唯一确定一张。瓦片的地面尺度随 z 收缩：z=8 约 40 公里，z=14 约 2.4 公里，z=16 约 600 米（高纬度还会再缩，墨卡托的面积律）。</p>
+<p>把地球投影成一张正方形（Web Mercator），z=0 时它是唯一一张 256×256 像素的图。z 每加一，每张图切成四张。于是在任意层级 z，世界由 <span class="math inline">2^z \times 2^z</span> 张瓦片组成——三个整数 <span class="math inline">(z, x, y)</span> 唯一确定一张。</p>
 <svg viewbox="0 0 700 240" style="display:block;max-width:660px;margin:10px auto 6px;" role="img" aria-label="瓦片金字塔">
   <defs><marker id="ar2" markerwidth="7" markerheight="7" refx="5" refy="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#0e6b5c"></path></marker></defs>
   <g stroke="#0e6b5c" stroke-width="1.5" fill="#eef4f2">
@@ -610,50 +612,81 @@ window.Quarto = {
   </g>
   <text x="350" y="228" text-anchor="middle" font-size="11.5" fill="#5f7072" font-family="'Kaiti SC','STKaiti',KaiTi,serif">每加一级每张切四张——三个整数 (z, x, y) 编址全球 2ᶻ×2ᶻ 张瓦片</text>
 </svg>
-<p>从三个整数到地理范围是一条纯算术：</p>
+<p>瓦片的地面尺度随 z 收缩（赤道口径，纬度越高还要再乘 <span class="math inline">\cos\varphi</span>）：z=8 约 157 公里，z=10 约 39 公里，z=14 约 2.4 公里，z=16 约 610 米。</p>
+</section>
+<section id="从三个整数到地理范围两行公式" class="level2" data-number="2.2">
+<h2 data-number="2.2" class="anchored" data-anchor-id="从三个整数到地理范围两行公式"><span class="header-section-number">2.2</span> 从三个整数到地理范围：两行公式</h2>
+<p>坐标公式值得亲手推一遍——不是为了自己实现（后面会说明为什么交给库），而是为了看清”瓦片查询”在数学上到底是什么。记号沿用制图学惯例：<span class="math inline">\lambda</span> 为经度、<span class="math inline">\varphi</span> 为纬度，<span class="math inline">z</span> 层全球共 <span class="math inline">2^z \times 2^z</span> 张瓦片：</p>
 <p><span class="math display">
-n_x = \frac{x}{2^z}, \qquad
-\lambda \in \left[360 n_x - 180,\; 360\left(n_x + \tfrac{1}{2^z}\right) - 180\right]
+x = \left\lfloor \frac{\lambda + 180^{\circ}}{360^{\circ}} \cdot 2^{z} \right\rfloor
+\qquad
+y = \left\lfloor \frac{1 - \ln(\tan\varphi + \sec\varphi)/\pi}{2} \cdot 2^{z} \right\rfloor
 </span></p>
-<p>从三个整数到地理范围：服务端把这步全部交给库内——SQL 里 <code>ST_Transform(ST_TileEnvelope(z, x, y), 4326)</code> 一次算出瓦片的经纬度矩形，应用层只传三个整数，Python 侧没有任何 Mercator 数学（经纬度到瓦片坐标的正向换算只出现在客户端与测试里，用来决定请求哪张 z/x/y）。 放库内还是应用侧都合法——这里选库内，一是复用权威实现（Web Mercator 的 y 翻转与 ±85.05° 极地裁剪细节容易写错），二是 PostGIS 已在依赖清单里， 不新增实体；开销为函数级的微秒，不是决策因素。<strong>瓦片查询的全部空间语义， 就是三个整数算出的一个矩形。</strong></p>
+<p>两行公式各司其职，且性质不同。<strong>x 方向是经度的等分</strong>：第 <span class="math inline">z</span> 层把 360° 经度均分为 <span class="math inline">2^z</span> 份，每张瓦片的经度跨度恒为 <span class="math inline">360^{\circ}/2^{z}</span>，线性、无惊喜。<strong>y 方向不是纬度的等分</strong>：纬度先经墨卡托变换 <span class="math inline">\varphi \mapsto \ln(\tan\varphi + \sec\varphi)</span>，再对变换后的值做等分。为什么多此一举？墨卡托把高纬在图上拉长（面积放大 <span class="math inline">1/\cos^{2}\varphi</span> 倍），如果直接按纬度等比切，同一层瓦片在图上会中间窄、两头宽，行与行对不齐；先变换再等分，同层每张瓦片在图上才是同样大小的正方形。代价已经算过：地面的实际覆盖随纬度收缩——赤道 z12 瓦片覆盖 9.8 km²，北京纬度只剩 7.5 km²，80° 只剩 0.3 km²（cos²φ ≈ 1/33），同层相差悬殊。</p>
+<p>外层的 <span class="math inline">\lfloor\;\rfloor</span> 是向下取整——<strong>取整这一步就是量化</strong>：连续的经纬度被归入某张瓦片，瓦片号就是这块矩形的整数名字。北京 <span class="math inline">(39.9042, 116.4074)</span> 代入：z=14 时 <span class="math inline">x = 13489.8</span>、<span class="math inline">y = 6208.3</span>，取整即 <span class="math inline">(13489, 6208)</span>。</p>
+<p>还有一处细节是公式的隐藏前提：<span class="math inline">\ln(\tan\varphi + \sec\varphi)</span> 在 <span class="math inline">\varphi \to 90^{\circ}</span> 时发散。Web Mercator 因此在 <span class="math inline">\pm 85.0511^{\circ}</span> 处截断——这个数字不是随意选取，而是方程的解：</p>
+<p><span class="math display">
+\varphi_{\max} = \arctan(\sinh \pi) = 85.0511^{\circ}
+</span></p>
+<p>取这个截断纬度，投影后的世界恰好是一个正方形（y 方向从 <span class="math inline">\pm\pi</span> 拉满），z=0 只需一张瓦片。极地剩下的那一小条，对交通事件系统无关紧要。</p>
+</section>
+<section id="本系统算式交给库内" class="level2" data-number="2.3">
+<h2 data-number="2.3" class="anchored" data-anchor-id="本系统算式交给库内"><span class="header-section-number">2.3</span> 本系统：算式交给库内</h2>
+<p>从三个整数到地理范围，本系统把这步全部交给库内——SQL 里 <code>ST_TileEnvelope(z, x, y)</code> 一次算出瓦片的投影矩形，应用层只传三个整数，Python 侧没有任何 Mercator 数学（正向换算只出现在测试里，用来决定请求哪张 z/x/y）。放库内还是应用侧都合法——这里选库内，一是复用权威实现（上面的 y 公式、y 轴向下翻转、±85.05° 截断，三处细节都容易写错），二是 PostGIS 已在依赖清单里，不新增实体；开销为函数级的微秒，不是决策因素。<strong>瓦片查询的全部空间语义，就是三个整数算出的一个矩形。</strong></p>
 <p>这也是瓦片天然可分片、可缓存的原因：同一个 <span class="math inline">(z, x, y)</span> 永远算出同一个矩形，矩形相同则结果相同，结果相同则 CDN 可以无限缓存。查询被空间参数化了，缓存键就是 URL 本身。</p>
 </section>
-<section id="lod缩放级别的代价守恒" class="level2" data-number="2.2">
-<h2 data-number="2.2" class="anchored" data-anchor-id="lod缩放级别的代价守恒"><span class="header-section-number">2.2</span> LOD：缩放级别的代价守恒</h2>
-<p>低层级的问题不是”要不要显示事件”，而是<strong>显示多少</strong>。z=8 视野是整座城市，把几万个事件点画上去既不可读也不可行。答案是聚合：z ≤ 12 的瓦片返回 H3 父桶的计数与类型分布（“这一片有三个事故、两处拥堵”），z ≥ 13 的瓦片才返回逐事件明细——此时单张瓦片只覆盖两公里，事件天然稀疏。</p>
+<section id="lod缩放级别的代价守恒" class="level2" data-number="2.4">
+<h2 data-number="2.4" class="anchored" data-anchor-id="lod缩放级别的代价守恒"><span class="header-section-number">2.4</span> LOD：缩放级别的代价守恒</h2>
+<p>低层级的问题不是”要不要显示事件”，而是<strong>显示多少</strong>。z=8 视野是整座城市，把几万个事件点画上去既不可读也不可行。答案是聚合：z ≤ 12 的瓦片返回 H3 父桶的聚合计数，z ≥ 13 的瓦片才返回逐事件明细——此时单张瓦片只覆盖几公里，事件天然稀疏。</p>
 <p>这个设计有一个可以直接验证的性质：<strong>每张瓦片的要素数近似恒定</strong>。低层级瓦片大、聚合后几十个桶；高层级瓦片小、明细天然几十条。不管用户看全城还是看路口，单次查询的代价都是常数级的——LOD 因此对总数据量免疫。</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
 <th>瓦片层级 z</th>
+<th>赤道单瓦片尺度</th>
 <th>返回形态</th>
 <th>单瓦片要素量级</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>≤ 6（城市级）</td>
+<td>≤ 6（省级）</td>
+<td>≥ 625 km</td>
 <td>H3 res 4 桶聚合计数</td>
 <td>几十桶</td>
 </tr>
 <tr class="even">
-<td>7–12（区县/街区）</td>
-<td>res 6–8 桶聚合</td>
+<td>7–9（城市/区县）</td>
+<td>313–78 km</td>
+<td>res 6 桶聚合</td>
 <td>几十桶</td>
 </tr>
 <tr class="odd">
+<td>10–12（街区）</td>
+<td>39–9.8 km</td>
+<td>res 8 桶聚合</td>
+<td>几十桶</td>
+</tr>
+<tr class="even">
 <td>≥ 13（路口级）</td>
+<td>≤ 4.9 km</td>
 <td>逐事件明细</td>
 <td>几十条</td>
 </tr>
 </tbody>
 </table>
+<p>z 与 H3 分辨率的配对不是连续函数，而是三段阶梯（<code>z≤6→res 4</code>、<code>z≤9→res 6</code>、<code>z 10–12→res 8</code>）：桶的粒度始终要比瓦片小一个量级——桶太粗，一张瓦片只落进两三个桶，聚合退化成”查询范围报告”；桶太细，桶数爆炸且每桶计数寥寥，聚合失去统计意义。阶梯的依据是第 3 章的分辨率表：res 4 桶边长 26 km 对 625 km 瓦片约 24 桶宽，res 8 桶 531 m 对 39 km 瓦片约 74 桶宽——量级一致。</p>
 </section>
-<section id="本系统的位置" class="level2" data-number="2.3">
-<h2 data-number="2.3" class="anchored" data-anchor-id="本系统的位置"><span class="header-section-number">2.3</span> 本系统的位置</h2>
-<p>本系统不渲染瓦片，只做<strong>数据源</strong>：支持瓦片协议的空间查询语义（z/x/y → 范围 → 聚合或明细的 JSON），完整 MVT 瓦片由上层瓦片服务叠加渲染。</p>
+<section id="本系统的位置geojson-数据源" class="level2" data-number="2.5">
+<h2 data-number="2.5" class="anchored" data-anchor-id="本系统的位置geojson-数据源"><span class="header-section-number">2.5</span> 本系统的位置：GeoJSON 数据源</h2>
+<p>本系统不渲染瓦片，只做<strong>数据源</strong>：支持瓦片协议的空间查询语义（z/x/y → 范围 → 聚合或明细），产出 <strong>GeoJSON FeatureCollection</strong>，完整 MVT 渲染归上层瓦片服务。</p>
+<p>两个分支的响应形态都按 GeoJSON 设计：</p>
+<ul>
+<li><strong>聚合分支（z ≤ 12）</strong>：每个 H3 桶是一个 Polygon Feature——服务端用 h3-py 预计算六边形边界环（<code>cell_to_boundary</code>，经纬度顶点序列），properties 携带计数与类型分布。前端（Mapbox GL / MapLibre / deck.gl）<code>source.setData()</code> 一步上屏，<strong>无须引入 h3-js 在客户端重算边界</strong>。</li>
+<li><strong>明细分支（z ≥ 13）</strong>：每个事件是一个 Point Feature，坐标即事件位置，properties 携带 score、expire_at、needs_verification 等透出字段。</li>
+</ul>
 <p>这个分工在压测中被验证为必要：低层级聚合的扫描量与活跃集成正比（z8 全城瓦片单次约 13 毫秒——库内 bitmap 扫过全部活跃行再按父桶归并），高并发下数据库 CPU 是瓶颈（200 并发时吞吐上限约 58 QPS，排队延迟与 Little’s law 精确吻合）。生产对策就是把低层级瓦片物化或交给 CDN，与在线库解耦。</p>
-<p>分工可以一句话说清：<strong>瓦片管传输，H3 桶管聚合</strong>——瓦片决定查哪块、缓存多久，H3 桶决定聚成多少个点。</p>
+<p>分工可以一句话说清：<strong>瓦片管传输，H3 桶管聚合</strong>——瓦片决定查哪块、缓存多久，H3 桶决定聚成多少个点；GeoJSON 是两者交汇处的协议。</p>
 
 
 </section>

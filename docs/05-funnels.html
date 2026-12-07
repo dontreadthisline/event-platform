@@ -306,7 +306,7 @@ document.addEventListener('DOMContentLoaded', function () {
   nav.insertBefore(a, nav.firstChild);
   var g = document.createElement('a');
   g.id = 'evt-github';
-  g.href = 'https://github.com/map-explore/event-platform';
+  g.href = 'https://github.com/dontreadthisline/event-platform';
   g.target = '_blank';
   g.rel = 'noopener';
   g.innerHTML = '<svg width="13" height="13" viewBox="0 0 16 16" style="vertical-align:-2px;margin-right:5px;fill:currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg> GitHub';
@@ -474,7 +474,7 @@ window.Quarto = {
   <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
     <div class="pt-lg-2 mt-2 text-left sidebar-header">
     <div class="sidebar-title mb-0 py-0">
-      <a href="./">事件的上报与消亡</a> 
+      <a href="./book.html">事件的上报与消亡</a> 
     </div>
       </div>
         <div class="mt-2 flex-shrink-0 align-items-center">
@@ -486,7 +486,7 @@ window.Quarto = {
     <ul class="list-unstyled mt-1">
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="./index.html" class="sidebar-item-text sidebar-link">
+  <a href="./book.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">关于这本书</span></a>
   </div>
 </li>
@@ -587,10 +587,10 @@ window.Quarto = {
 </div>
 </div>
 <div class="callout-body-container callout-body">
-<p>判重、路线召回、瓦片聚合、周边走廊——四类查询形状各异，为什么共享同一个模式？漏斗的层数由什么决定？</p>
+<p>判重、路线走廊、瓦片聚合——三类查询形状各异，为什么共享同一个模式？漏斗的层数由什么决定？“并发下变慢”的账该记在谁头上？</p>
 </div>
 </div>
-<p>四类查询走同一条路径：<strong>先集合，后几何</strong>。</p>
+<p>三类查询走同一条路径：<strong>先集合，后几何</strong>。</p>
 <pre><code>全表 30 万行 ── btree：cell IN (80 个整数) ──► 几十行候选 ── GIST：ST_DWithin ──► 命中
                   （微秒级，与总量无关）              （毫秒级，球面距离精算）</code></pre>
 <section id="粗筛根本不做几何" class="level2" data-number="5.1">
@@ -620,16 +620,16 @@ window.Quarto = {
   <text x="560" y="88" font-size="11" fill="#c2410c" font-family="'Kaiti SC','STKaiti',KaiTi,serif">形状在集合范式</text>
   <text x="560" y="106" font-size="11" fill="#c2410c" font-family="'Kaiti SC','STKaiti',KaiTi,serif">下不存在</text>
 </svg>
-<p>粗筛便宜，因为它根本不做几何运算。每行事件存着写入时算好的 <code>h3_res9</code>，查询是”这个整数在不在集合里”——和 <code>WHERE id IN (...)</code> 同一种运算。路线离散化后的格子拼成长条、L 形还是环形，查询形态不变：<strong>不规则形状在集合范式下不存在</strong>。</p>
-<p>邻格扩展（k-ring=1）吸收格子边界效应：事件压着格子的西北角、路线只擦过东南角时，两个格子不同但相邻——扩展后进入同一个集合。重叠靠 set 去重：整数集合的并天然幂等，一个事件只会被 WHERE 谓词评估一次。</p>
+<p>粗筛便宜，因为它根本不做几何运算。每行事件存着写入时算好的 <code>h3_res9</code>，查询是”这个整数在不在集合里”——和 <code>WHERE id IN (...)</code> 同一种运算。路线走廊的 80 个整数不是随手举例，可以算出来：十公里折线按 250 米间隔离散成约 41 个采样点，每个点取 res 9 与 res 8 两档格子、各膨胀 k-ring=1（七格），两档并集去重后约 80 个整数。<strong>集合的规模由路线长度与格子粒度共同决定，与表里有多少数据无关</strong>——这正是”对总量免疫”的来源。</p>
+<p>粗筛对形状的态度是”形状不存在”。路线离散化后的格子拼成长条、L 形还是环形，查询形态不变：整数集合的并天然幂等，一个事件只会被 WHERE 谓词评估一次。邻格扩展（k-ring=1）吸收格子边界效应：事件压着格子的西北角、路线只擦过东南角时，两个格子不同但相邻——扩展后进入同一个集合。</p>
 </section>
 <section id="精筛在几十行上做米级几何" class="level2" data-number="5.2">
 <h2 data-number="5.2" class="anchored" data-anchor-id="精筛在几十行上做米级几何"><span class="header-section-number">5.2</span> 精筛：在几十行上做米级几何</h2>
-<p>粗筛有粒度误差：格角上的事件在集合里，但可能离路线八百米。<code>ST_DWithin</code> 在漏斗末端的几十行上做米级球面距离判断，便宜且精确。对点类型的事件，bbox 相交即精确命中，一步到位。</p>
+<p>粗筛有粒度误差：格角上的事件在集合里，但可能离路线八百米。<code>ST_DWithin</code> 在漏斗末端的几十行上做米级球面距离判断（geography 类型，大地测量口径），便宜且精确。对点类型的事件，bbox 相交即精确命中，一步到位。</p>
 </section>
 <section id="层数由查询形状决定" class="level2" data-number="5.3">
 <h2 data-number="5.3" class="anchored" data-anchor-id="层数由查询形状决定"><span class="header-section-number">5.3</span> 层数由查询形状决定</h2>
-<p>为什么瓦片不需要 H3 粗筛？因为点查询的矩形选择性极好，GIST 一步到位。为什么路线需要？因为十公里折线的外接矩形覆盖几十平方公里，GIST 粗定位退化——必须先用整数集合把候选缩下来。<strong>漏斗的层数由查询形状决定，不是越多越好</strong>。</p>
+<p>为什么瓦片不需要 btree 粗筛？因为点查询的矩形选择性极好，GIST 一步到位。为什么路线需要？因为十公里折线的外接矩形覆盖几十平方公里，GIST 粗定位退化——必须先用整数集合把候选缩下来。<strong>漏斗的层数由查询形状决定，不是越多越好</strong>。</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -663,11 +663,12 @@ window.Quarto = {
 </section>
 <section id="排队论长尾延迟的账" class="level2" data-number="5.4">
 <h2 data-number="5.4" class="anchored" data-anchor-id="排队论长尾延迟的账"><span class="header-section-number">5.4</span> 排队论：长尾延迟的账</h2>
-<p>单查询空载 13 毫秒的瓦片聚合，在 200 并发下吞吐上限 58 QPS，排队延迟约 3.4 秒——与 Little’s law 精确吻合：</p>
+<p>单查询空载 13 毫秒的瓦片聚合，在 200 并发下吞吐上限 58 QPS，排队延迟约 3.4 秒。这组数字之间不是猜出来的关联，是 Little’s law 的直接推论：</p>
 <p><span class="math display">
-W = \frac{L}{\lambda} = \frac{200}{58\,\mathrm{qps}} \approx 3.4\,\mathrm{s}
+W = \frac{L}{\lambda}
 </span></p>
-<p>长尾延迟先算这笔账：多数”慢”是排队，不是查询慢。吞吐的天花板在压测里被定位得很清楚——轻查询受应用层单进程串行化限制（4 worker 后吞吐 +22%），重 SQL 受数据库 CPU 约束（加 worker 无效，需缓存或物化）。两类瓶颈的解药完全不同，先诊断再下药。</p>
+<p>三个量：<span class="math inline">L</span> 是系统内平均滞留的请求数（并发 200，系统饱和时全部滞留），<span class="math inline">\lambda</span> 是到达率（吞吐 58 QPS），<span class="math inline">W</span> 是单个请求的平均逗留时间。代入：<span class="math inline">W = 200 / 58 \approx 3.4</span> 秒。<strong>适用前提要说清</strong>：系统已饱和（到达率被压到吞吐上限）、排队是主要滞留、观察窗口足够长。三者在本压测里都成立——客户端并发恒定 200、服务端 CPU 已打满、测量 45 秒。</p>
+<p>这笔账改变的是归因：多数”慢”是排队，不是查询慢。吞吐的天花板在压测里被定位得很清楚——轻查询受应用层单进程串行化限制（4 worker 后吞吐 +22%），重 SQL 受数据库 CPU 约束（加 worker 无效，需缓存或物化）。两类瓶颈的解药完全不同，先诊断再下药。</p>
 
 
 </section>

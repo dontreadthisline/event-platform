@@ -11,9 +11,9 @@ ui:
 ui-stop:
     ./scripts/start-frontend.sh stop
 
-# 构建书 (quarto render + 产物验证: 页面数 / 零外网 CDN / katex 打包)
+# 构建书并同步到 docs/ (quarto render + 产物验证 + 根部署后处理 + 死链检查)
 docs:
-    ./scripts/build-docs.sh
+    ./scripts/publish-docs.sh
 
 # 固定端口后台预览落地页+书 (先构建再预览, 幂等)
 # 入口: http://localhost:4868/docs-book/landing.html

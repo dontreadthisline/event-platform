@@ -305,7 +305,7 @@ document.addEventListener('DOMContentLoaded', function () {
   nav.insertBefore(a, nav.firstChild);
   var g = document.createElement('a');
   g.id = 'evt-github';
-  g.href = 'https://github.com/map-explore/event-platform';
+  g.href = 'https://github.com/dontreadthisline/event-platform';
   g.target = '_blank';
   g.rel = 'noopener';
   g.innerHTML = '<svg width="13" height="13" viewBox="0 0 16 16" style="vertical-align:-2px;margin-right:5px;fill:currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg> GitHub';
@@ -430,7 +430,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
   <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
     <div class="pt-lg-2 mt-2 text-left sidebar-header">
     <div class="sidebar-title mb-0 py-0">
-      <a href="./">事件的上报与消亡</a> 
+      <a href="./book.html">事件的上报与消亡</a> 
     </div>
       </div>
         <div class="mt-2 flex-shrink-0 align-items-center">
@@ -442,7 +442,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
     <ul class="list-unstyled mt-1">
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="./index.html" class="sidebar-item-text sidebar-link">
+  <a href="./book.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">关于这本书</span></a>
   </div>
 </li>
@@ -507,8 +507,8 @@ code span.kw { color: var(--ia-accent-deep) !important; }
   <li><a href="#事件上报" id="toc-事件上报" class="nav-link active" data-scroll-target="#事件上报"><span class="header-section-number">8.1</span> 事件上报</a></li>
   <li><a href="#众验" id="toc-众验" class="nav-link" data-scroll-target="#众验"><span class="header-section-number">8.2</span> 众验</a></li>
   <li><a href="#路线召回" id="toc-路线召回" class="nav-link" data-scroll-target="#路线召回"><span class="header-section-number">8.3</span> 路线召回</a></li>
-  <li><a href="#查询" id="toc-查询" class="nav-link" data-scroll-target="#查询"><span class="header-section-number">8.4</span> 查询</a></li>
-  <li><a href="#撤回" id="toc-撤回" class="nav-link" data-scroll-target="#撤回"><span class="header-section-number">8.5</span> 撤回</a></li>
+  <li><a href="#瓦片查询" id="toc-瓦片查询" class="nav-link" data-scroll-target="#瓦片查询"><span class="header-section-number">8.4</span> 瓦片查询</a></li>
+  <li><a href="#详情与撤回" id="toc-详情与撤回" class="nav-link" data-scroll-target="#详情与撤回"><span class="header-section-number">8.5</span> 详情与撤回</a></li>
   <li><a href="#错误约定" id="toc-错误约定" class="nav-link" data-scroll-target="#错误约定"><span class="header-section-number">8.6</span> 错误约定</a></li>
   </ul>
 </nav>
@@ -548,7 +548,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <p>本章是人读的摘要；机器可读的契约在仓库 <code>docs/openapi.json</code>（OpenAPI 3.1，随 git 版本化）。接口变更后运行 <code>uv run python -m event_platform.api.export_openapi</code> 重新导出并提交。</p>
 </div>
 </div>
-<p>八个端点，前缀 <code>/v1</code>。鉴权、限流、用户体系由网关承担，不在本服务边界内。</p>
+<p>六个业务端点（另有一个 <code>GET /healthz</code> 健康检查），前缀 <code>/v1</code>。鉴权、限流、用户体系由网关承担，不在本服务边界内。空间类响应统一为 <strong>GeoJSON FeatureCollection</strong>——前端无须额外 SDK 即可 <code>source.setData()</code> 直接上屏。</p>
 <section id="事件上报" class="level2" data-number="8.1">
 <h2 data-number="8.1" class="anchored" data-anchor-id="事件上报"><span class="header-section-number">8.1</span> 事件上报</h2>
 <p><code>POST /v1/events</code> —— 用户、挖掘、合作方统一入口。</p>
@@ -569,12 +569,12 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <tr class="odd">
 <td>type_code</td>
 <td>string</td>
-<td>事件类型（字典配置：JAM / ACCIDENT / ROAD_CLOSED / …）</td>
+<td>事件类型（字典配置：JAM / ACCIDENT / ROAD_CLOSED / CONSTRUCTION / WEATHER / …）</td>
 </tr>
 <tr class="even">
 <td>lng, lat</td>
 <td>float</td>
-<td>事件位置</td>
+<td>事件位置（±180 / ±90 校验）</td>
 </tr>
 <tr class="odd">
 <td>source</td>
@@ -591,25 +591,63 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <td>string?</td>
 <td>线性事件挂路（判重优先按路段）</td>
 </tr>
+<tr class="even">
+<td>direction</td>
+<td>int?</td>
+<td>方向编码 0–255</td>
+</tr>
+<tr class="odd">
+<td>metadata / evidence</td>
+<td>object?</td>
+<td>附加信息 / 挖掘证据</td>
+</tr>
 </tbody>
 </table>
-<p>响应：<code>event_id</code>、<code>merged</code>（判重命中并入则 true）、<code>score</code>、<code>expire_at</code>。同事务写审计与 outbox。</p>
+<p>响应：<code>event_id</code>、<code>merged</code>（判重命中并入则 true）、<code>status</code>、<code>score</code>、<code>expire_at</code>。同事务写审计与 outbox。状态码 201。</p>
 </section>
 <section id="众验" class="level2" data-number="8.2">
 <h2 data-number="8.2" class="anchored" data-anchor-id="众验"><span class="header-section-number">8.2</span> 众验</h2>
-<p><code>POST /v1/events/{id}/verdicts</code> —— 参数 <code>uid</code>、<code>verdict</code>（CONFIRM / DENY）、验证者位置 <code>lng, lat</code>（参与距离权重：500m 内 1.0，2km 外 0.2）。同一用户重复投票由唯一约束兜底，返回 <code>duplicate: true</code> 幂等。CONFIRM 续期；DENY 累计三人且无人确认则 REJECTED。</p>
+<p><code>POST /v1/events/{id}/verdicts</code> —— 参数 <code>uid</code>、<code>verdict</code>（CONFIRM / DENY）、验证者位置 <code>lng, lat</code>。距离权重三档：500 m 内 1.0、500 m–2 km 0.5、2 km 外 0.2；上报者本人权重归零（记录保留、计分无效）。同一用户重复投票由唯一约束兜底，返回 <code>duplicate: true</code> 幂等。CONFIRM 续期；DENY 累计三人且无人确认则 REJECTED。</p>
 </section>
 <section id="路线召回" class="level2" data-number="8.3">
 <h2 data-number="8.3" class="anchored" data-anchor-id="路线召回"><span class="header-section-number">8.3</span> 路线召回</h2>
-<p><code>POST /v1/route/events</code> —— 主形态 <code>segment_ids</code>（路线的 segment 序列，整数 JOIN 直连透出路上事件）；可选周边：<code>corridor_m &gt; 0</code> 且提供 <code>route</code> 几何时走廊扩展，未提供几何自动降级为仅直连。响应条目带 <code>on_route</code>、<code>needs_verification</code>、<code>weak_expose</code> 标记。</p>
+<p><code>POST /v1/route/events</code> —— 主形态 <code>segment_ids</code>（路线的 segment 序列，整数 JOIN 直连透出路上事件）；可选周边：<code>corridor_m &gt; 0</code>（上限 5000）且提供 <code>route</code> 几何（≥ 2 个点）时走廊扩展，未提供几何自动降级为仅直连。</p>
+<p><strong>响应为 GeoJSON FeatureCollection</strong>：每个命中事件是一个 Point Feature，properties 携带 <code>event_id</code>、<code>type_code</code>、<code>score</code>、<code>on_route</code>（路上直连 / 周边走廊）、<code>needs_verification</code>、<code>weak_expose</code>、<code>distance_m</code>、<code>expire_at</code>。排序语义：路上的在前、周边在后，同类内弱透出置底。</p>
 </section>
-<section id="查询" class="level2" data-number="8.4">
-<h2 data-number="8.4" class="anchored" data-anchor-id="查询"><span class="header-section-number">8.4</span> 查询</h2>
-<p><code>GET /v1/events/{id}</code> 事件详情（历史终态可查）。 <code>GET /v1/tiles/{z}/{x}/{y}</code> 瓦片协议查询：z ≤ 12 返回 H3 父桶聚合计数（桶中心、类型分布），z ≥ 13 返回逐事件明细。本系统定位数据源，MVT 渲染归上层瓦片服务。</p>
+<section id="瓦片查询" class="level2" data-number="8.4">
+<h2 data-number="8.4" class="anchored" data-anchor-id="瓦片查询"><span class="header-section-number">8.4</span> 瓦片查询</h2>
+<p><code>GET /v1/tiles/{z}/{x}/{y}</code> —— 瓦片协议的空间查询，<strong>GeoJSON 双形态</strong>：</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>层级</th>
+<th>返回形态</th>
+<th>properties</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>z ≤ 12</td>
+<td>Polygon FeatureCollection：H3 桶六边形边界（服务端 h3-py 预计算）</td>
+<td><code>n</code>（计数）、<code>types</code>（类型分布）</td>
+</tr>
+<tr class="even">
+<td>z ≥ 13</td>
+<td>Point FeatureCollection：事件点</td>
+<td><code>event_id</code>、<code>type_code</code>、<code>score</code>、<code>expire_at</code>、<code>needs_verification</code>、<code>weak_expose</code></td>
+</tr>
+</tbody>
+</table>
+<p>同一 <code>(z, x, y)</code> 结果确定，天然适配 CDN 缓存（缓存键即 URL）。本系统定位数据源，MVT 渲染归上层瓦片服务。</p>
 </section>
-<section id="撤回" class="level2" data-number="8.5">
-<h2 data-number="8.5" class="anchored" data-anchor-id="撤回"><span class="header-section-number">8.5</span> 撤回</h2>
-<p><code>POST /v1/events/{id}/withdraw</code> —— 上报者本人撤回，ACTIVE → RESOLVED。</p>
+<section id="详情与撤回" class="level2" data-number="8.5">
+<h2 data-number="8.5" class="anchored" data-anchor-id="详情与撤回"><span class="header-section-number">8.5</span> 详情与撤回</h2>
+<p><code>GET /v1/events/{id}</code> 事件详情（历史终态可查；明细瓦片同款透出字段）。 <code>POST /v1/events/{id}/withdraw</code> —— 参数 <code>uid</code>，仅上报者本人可撤回（ACTIVE → RESOLVED）。</p>
 </section>
 <section id="错误约定" class="level2" data-number="8.6">
 <h2 data-number="8.6" class="anchored" data-anchor-id="错误约定"><span class="header-section-number">8.6</span> 错误约定</h2>
@@ -623,7 +661,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <tbody>
 <tr class="odd">
 <td>422</td>
-<td>未知事件类型、参数越界</td>
+<td>未知事件类型、参数越界（pydantic 校验层拦截）</td>
 </tr>
 <tr class="even">
 <td>404</td>

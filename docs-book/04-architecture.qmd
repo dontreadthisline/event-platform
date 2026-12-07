@@ -1,14 +1,14 @@
 # 架构总览 {#sec-architecture}
 
 ::: {.callout-important title="本章问题"}
-三千行代码切成五层，依赖为什么向内指？一个 HTTP 请求从进门到落库，到底穿过了哪几层、每层的职责边界在哪里？
+三千行代码切成五层，依赖为什么向内指？一个 HTTP 请求从进门到落库，穿过了哪几层、每层的职责边界在哪里？事务边界为什么划在仓储而不是用例？哪些部件是刻意的临时替身、生产时要换成什么？
 :::
 
 ## 五层与依赖倒转
 
 ```{=html}
 <svg viewBox="0 0 700 330" style="display:block;max-width:660px;margin:10px auto 6px;" role="img" aria-label="系统分层与依赖方向">
-  <defs><marker id="ar7" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#0e6b5c"/></marker></defs>
+  <defs><marker id="ar7" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#c2410c"/></marker></defs>
   <g stroke="#0e6b5c" stroke-width="1.5">
     <rect x="120" y="20" width="460" height="46" fill="#eef4f2" rx="4"/>
     <rect x="120" y="76" width="460" height="46" fill="#f5f4ef" rx="4"/>
@@ -24,7 +24,7 @@
     <text x="400" y="43">FastAPI 路由 · pydantic 模型 · 异常映射</text>
     <text x="400" y="56">OpenAPI 契约</text>
     <text x="400" y="99">用例编排：上报判重 · 众验裁决 · 召回 · TTL</text>
-    <text x="400" y="112">事务边界在仓储内部收敛</text>
+    <text x="400" y="112">不含 SQL，不含 HTTP</text>
     <text x="400" y="155">聚合根 · 状态机 · 计分 —— 纯 Python 零依赖</text>
     <text x="400" y="168">Protocol 端口：Repository / H3 / Clock</text>
     <text x="400" y="211">PG 仓储 · h3-py · 连接池 · 后台任务</text>
@@ -32,32 +32,52 @@
     <text x="400" y="267">evt schema · 五张表 · ACTIVE 部分索引</text>
     <text x="400" y="280">PostGIS + H3 扩展</text>
   </g>
-  <path d="M596 290 C 660 290 660 155 596 155" stroke="#c2410c" stroke-width="1.6" fill="none" marker-end="url(#ar7)"/>
-  <text x="655" y="225" font-size="11" fill="#c2410c" font-family="'Kaiti SC','STKaiti',KaiTi,serif" text-anchor="middle">实现端口</text>
-  <text x="350" y="320" font-size="11.5" fill="#5f7072" text-anchor="middle" font-family="'Kaiti SC','STKaiti',KaiTi,serif">依赖箭头一律向内：领域层不 import 任何外层——基础设施实现端口，而不是领域调用设施</text>
+  <path d="M596 211 C 660 211 660 155 596 155" stroke="#c2410c" stroke-width="1.6" fill="none" marker-end="url(#ar7)"/>
+  <text x="648" y="188" font-size="11" fill="#c2410c" font-family="'Kaiti SC','STKaiti',KaiTi,serif" text-anchor="middle">实现端口</text>
+  <path d="M596 288 C 668 288 668 211 596 211" stroke="#9aa8a9" stroke-width="1.2" stroke-dasharray="3 3" fill="none"/>
+  <text x="350" y="320" font-size="11.5" fill="#5f7072" text-anchor="middle" font-family="'Kaiti SC','STKaiti',KaiTi,serif">调用自上而下，依赖一律向内——基础设施实现领域端口，而不是领域调用设施</text>
 </svg>
 ```
 
-调用发生在从上到下，依赖却从下指回领域——这是 Clean Architecture 的全部机关：领域层定义 `EventRepository`、`H3Provider`、`Clock` 三个 Protocol（第 1 章的聚合行为与第 3 章的 H3 语义都住在这一层，零框架依赖），基础设施层用 psycopg3 与 h3-py 实现端口，组合根在接口层的 `deps.py` 完成接线。测试因此拿到两个自由度：领域单测注入 `FixedClock` 与内存对象，API 集成测试连真实 PG。
+调用发生在从上到下，依赖却从下指回领域——这是 Clean Architecture 的全部机关。图里两支箭头要分清：**实线红箭头**是依赖倒转的落点（基础设施层实现领域 Protocol）；**虚线灰箭头**只是基础设施层的实现细节（仓储用 SQL 落到 PG）。领域层不 import 任何外层——它连 psycopg 的存在都不知道。
 
-## 端到端数据流
+分层的判定标准不是"代码放在哪个目录"，而是**每层拥有什么、禁止什么**：
+
+| 层 | 拥有 | 禁止 | 变更频率 |
+| ---- | ---- | ---- | ---- |
+| 接口 | HTTP 语义：路由、校验、错误码、OpenAPI | 业务判断、SQL | 随接口演进 |
+| 应用 | 用例编排：一次请求的步骤顺序 | SQL、HTTP 细节、领域规则 | 随流程演进 |
+| 领域 | 全部业务规则：状态机、计分、判重策略 | 一切框架（零 import） | 随业务认知演进，最慢 |
+| 基础设施 | 技术实现：SQL、h3-py、连接池、后台循环 | 业务判断 | 随技术选型演进 |
+| 存储 | 数据形态：五张表、部分索引 | — | 随数据模型演进 |
+
+最值得守的是领域层那格"零 import"。`domain/` 目录下只有标准库与彼此——`Event` 聚合根不认识 FastAPI、psycopg、h3，`ports.py` 用 `typing.Protocol` 声明它需要的世界（`EventRepository`、`EventTypeCatalog`、`H3Provider`、`Clock` 四个端口）。Protocol 而不是抽象基类的选择也是刻意的：结构化子类型（duck typing 的静态化）让基础设施实现无须继承任何东西——`PgEventRepository` 恰好长成端口声明的形状，接线即完成。测试因此拿到两个自由度：领域单测注入 `FixedClock` 与内存对象（时间与持久化都被钉死），API 集成测试连真实 PG（SQL 与事务路径也被走到）。
+
+## 一个请求的一生
+
+以 `POST /v1/events` 为例，看数据形态在五层间的四次翻译：
 
 ```{=html}
 <svg viewBox="0 0 700 300" style="display:block;max-width:660px;margin:10px auto 6px;" role="img" aria-label="端到端数据流">
-  <defs><marker id="ar8" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#0e6b5c"/></marker></defs>
-  <g fill="#eef4f2" stroke="#0e6b5c" stroke-width="1.4" rx="4">
-    <rect x="30" y="30" width="96" height="40"/><rect x="180" y="30" width="96" height="40"/>
-    <rect x="330" y="30" width="96" height="40"/><rect x="480" y="30" width="96" height="40"/>
-    <rect x="180" y="130" width="96" height="40"/><rect x="330" y="130" width="96" height="40"/>
+  <defs>
+    <marker id="ar8" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#0e6b5c"/></marker>
+    <marker id="ar8g" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#9aa8a9"/></marker>
+  </defs>
+  <g fill="#eef4f2" stroke="#0e6b5c" stroke-width="1.4">
+    <rect x="30" y="30" width="96" height="40" rx="4"/><rect x="180" y="30" width="96" height="40" rx="4"/>
+    <rect x="330" y="30" width="96" height="40" rx="4"/><rect x="480" y="30" width="96" height="40" rx="4"/>
+    <rect x="180" y="130" width="96" height="40" rx="4"/><rect x="330" y="130" width="96" height="40" rx="4"/>
   </g>
-  <g fill="#f5f4ef" stroke="#0e6b5c" stroke-width="1.4" rx="4"><rect x="480" y="130" width="96" height="40"/></g>
-  <g fill="#f4f4f2" stroke="#9aa8a9" stroke-width="1.2" stroke-dasharray="3 3" rx="4">
-    <rect x="330" y="220" width="96" height="40"/><rect x="480" y="220" width="96" height="40"/>
+  <g fill="#f5f4ef" stroke="#0e6b5c" stroke-width="1.4"><rect x="480" y="130" width="96" height="40" rx="4"/></g>
+  <g fill="#f4f4f2" stroke="#9aa8a9" stroke-width="1.2" stroke-dasharray="3 3">
+    <rect x="330" y="220" width="96" height="40" rx="4"/><rect x="480" y="220" width="96" height="40" rx="4"/>
   </g>
   <g font-size="11" fill="#1c2b2d" text-anchor="middle" font-family="ui-monospace,Menlo,monospace">
-    <text x="78" y="55">客户端/挖掘</text><text x="228" y="55">路由+校验</text>
-    <text x="378" y="55">用例: 判重</text><text x="528" y="55">仓储事务</text>
-    <text x="228" y="155">用例: 裁决</text><text x="378" y="155">聚合行为</text><text x="528" y="155">evt.event</text>
+    <text x="78" y="49">客户端</text><text x="78" y="62" font-size="9" fill="#5f7072">JSON</text>
+    <text x="228" y="49">路由+校验</text><text x="228" y="62" font-size="9" fill="#5f7072">Command</text>
+    <text x="378" y="49">用例:判重</text><text x="378" y="62" font-size="9" fill="#5f7072">聚合行为</text>
+    <text x="528" y="49">仓储事务</text><text x="528" y="62" font-size="9" fill="#5f7072">SQL+outbox</text>
+    <text x="228" y="155">用例:众验</text><text x="378" y="155">计分裁决</text><text x="528" y="155">evt.event</text>
     <text x="378" y="245">outbox</text><text x="528" y="245">后台 drain</text>
   </g>
   <g stroke="#0e6b5c" stroke-width="1.4" fill="none">
@@ -66,28 +86,73 @@
     <path d="M228 70 V 122" marker-end="url(#ar8)"/><path d="M378 70 V 122" marker-end="url(#ar8)"/>
     <path d="M276 150 H 322" marker-end="url(#ar8)"/><path d="M426 150 H 472" marker-end="url(#ar8)"/>
     <path d="M528 70 V 122" marker-end="url(#ar8)"/>
-    <path d="M478 200 V 212" marker-end="url(#ar8)" stroke="#9aa8a9"/>
-    <path d="M426 240 H 472" marker-end="url(#ar8)" stroke="#9aa8a9"/>
+  </g>
+  <g stroke="#9aa8a9" stroke-width="1.2" fill="none">
+    <path d="M478 200 V 212" marker-end="url(#ar8g)"/>
+    <path d="M426 240 H 472" marker-end="url(#ar8g)"/>
   </g>
   <g font-size="10.5" fill="#5f7072" font-family="'Kaiti SC','STKaiti',KaiTi,serif">
     <text x="30" y="20">上报链路（判重合并）</text>
-    <text x="180" y="20">→ 同一事务写 outbox</text>
+    <text x="330" y="20">判重命中时：聚合行为在内存改状态，仓储在同一事务落库</text>
     <text x="330" y="290">outbox → 广播/回流（原型日志，生产 PGMQ Worker）</text>
   </g>
 </svg>
 ```
 
-上报与众验是同一条管道的两股流：请求进接口层完成校验，用例层做判重查询或聚合裁决，仓储把变更与 outbox 事件压进**同一个事务**，后台任务消费 outbox 完成异步副作用。TTL 扫描（第 1 章的到期迁移）走同一仓储的 `expire_due`——生产环境换成 pg_cron，调用的是同一条 SQL。
+1. **接口层**把 HTTP JSON 翻译成 `ReportEventCommand`——pydantic 校验经纬度范围与枚举，未知类型在这里就被挡下（422）。路由不做任何业务判断。
+2. **应用层**编排步骤：查类型字典拿 TTL → 让 H3 端口算 res 9 cell 并展开 k-ring → 查判重候选 → 命中则调用聚合的 `merge_report`（计分、续期、计数全在领域对象上发生），不命中则构造新的 `Event`。用例层知道"先做什么后做什么"，但不知道 SQL 长什么样。
+3. **领域层**被动应答：`merge_report` 校验状态机（终态事件不能再被并入，抛 `InvalidTransition`）、更新分数与寿命。规则集中于此，一处定义处处生效。
+4. **基础设施层**把聚合的内存状态翻译回 SQL：`save_merge` 一条事务里更新 `evt.event`、追加 `evt.event_report` 审计、写入 `evt.outbox`。众验链路（图中第二行）同构：裁决在领域，落库在仓储。
 
-## 边界与替换点
+数据形态的四次翻译——JSON → Command → 领域对象 → SQL 行——每一层只认识相邻的形态。这意味着换掉 HTTP（比如加 gRPC 入口）不动用例，换掉 PG（比如测试换内存仓储）不动领域。
+
+## 事务边界：为什么收敛在仓储
+
+应用层不感知连接与 SQL，**事务边界因此必然下沉到仓储内部**。这个安排不是偷懒，是三个正确性要求的合力：
+
+- **聚合不变式的原子性**。`save_verdict` 在一个事务里同时写 `evt.event_verdict`（裁决记录）和更新 `evt.event`（分数、状态、寿命）——这两张表是同一个聚合的两面，拆成两个事务就会出现"裁决已记录但分数没变"的中间态，对账时无法解释。
+- **审计与业务同事务**。判重的 `save_merge` 把 `evt.event_report` 审计行与状态更新放在一起：并入这件事本身也要留痕，留痕与生效必须同生共死。
+- **outbox 与业务同事务**（下节展开）。
+
+事务边界的收敛还带来一个测试上的副产品：领域单测根本不涉及事务（纯内存），API 集成测试用真实 PG 验证事务语义——没有"事务逻辑散落在用例里、单测必须 mock 连接"的尴尬。
+
+## outbox：副作用与事实同生共死
+
+事件落库后，下游还需要被通知（推送网关、挖掘回流、缓存失效）。朴素的写法是"落库成功后发消息"——两个动作之间进程崩溃，消息就永远丢了；反过来"先发消息再落库"则可能发出一条不存在的事件。这是分布式系统的经典陷阱（双重写入）。
+
+解法是**事务性发件箱**：把"要发的消息"作为一行数据写进 `evt.outbox`，与业务变更在**同一个事务**里提交。事务成功，消息与事实一起存在；事务回滚，两者一起消失——不存在单独丢失的一侧。后台任务周期性 drain：`UPDATE ... SET processed_at = now() WHERE id IN (SELECT ... LIMIT 100) RETURNING ...`，把未处理行取走并标记。原型中 drain 只打日志（模拟广播）；生产换成 PGMQ Worker 或 CDC 管道，**表结构与写路径一行不改**。
+
+at-least-once 语义要如实标注：drain 与"下游完成处理"之间仍可能崩溃重发，消费方需按 `event_id + kind` 幂等。消息表不追求 exactly-once——那是幻觉；追求的是"事实与意图永不分离"。
+
+## 组合根：装配只发生在一处
+
+谁把 Protocol 和实现接起来？`api/deps.py` 的 `build_container`——全仓库唯一知道所有具体类型的地方。它构造连接池、`PgEventRepository`、`H3PyProvider`、`SystemClock`，把它们注入六个用例，打包成 `Container` 挂在 `app.state` 上。`main.py` 的 lifespan 负责生命周期：建池 → 装配 → 加载类型字典 → 启动后台任务（TTL 扫描 + outbox drain）→ 关停时逆序回收。
+
+依赖倒转的所有成本都集中在这一处：**其余两千多行代码都只面向抽象**。可以随手验证——`grep -r psycopg src/event_platform/domain` 与 `src/event_platform/application` 均零命中：存储细节完全关在基础设施层。例外只有一处如实标注：`query_tiles` 用例直接调用 h3-py 的 `cell_to_boundary` 计算六边形顶点（纯几何函数，无状态无 IO，与 `H3Provider` 端口同级性质），这是权衡后的放行，不是失误。
+
+## 可替换点：原型替身与生产正身的对照
+
+架构图上还有一类部件，它们是**刻意的临时替身**——接口形状按生产形态设计，实现按最省事原则填充。替换矩阵如下：
+
+| 部件 | 原型替身 | 生产正身 | 不变的东西 |
+| ---- | ---- | ---- | ---- |
+| TTL 扫描 | 进程内循环（默认 30 秒一轮 `expire_due`） | pg_cron 调同一条 SQL | `expire_due` 的 SQL 与状态迁移语义 |
+| outbox 消费 | 进程内 drain 打日志 | PGMQ Worker / CDC | outbox 表结构与写入路径 |
+| 路网标识 | OSM way_id（制图单元） | OSR 规划路网 segment | `road_segment_id` 字段语义 |
+| 瓦片渲染 | GeoJSON 数据源接口 | 上层瓦片服务叠加 MVT | z/x/y 协议与聚合分支语义 |
+| 后台调度 | `BackgroundTasks` 两个注入参数 | 独立进程 / k8s CronJob | 用例对象本身 |
+
+设计原则只有一条：**替身与正身共享同一张契约**（同一条 SQL、同一张表、同一个端口）。替换是换引擎不是换图纸——这就是"边界清晰"的可操作含义。反过来的承诺同样成立：Kafka、分库、外部缓存这些**不在替换矩阵里的东西一律不做**——压测（第 7 章）已经给出扩展路径，等真实负载出现在哪个瓶颈上，再按哪个瓶颈下药。
+
+## 部署边界：新增为零
+
+系统嵌在既有基础设施里，新增的只有 evt schema：
 
 | 复用组件 | 本系统新增 |
 | ---- | ---- |
-| PG-GEO 集群（PostGIS + H3） | evt schema 五张表 + ACTIVE 部分索引 |
+| PG-GEO 集群（PostGIS + H3） | evt schema 五张表 + 五个 ACTIVE 部分索引（另 outbox 一条未处理行索引） |
 | OSR 路网（规划结果的 segment 序列） | 无 |
-| 上层瓦片服务（消费 JSON 瓦片接口叠加渲染） | 无 |
+| 上层瓦片服务（消费 GeoJSON 瓦片接口叠加渲染） | 无 |
 | WebSocket Gateway（区域订阅推送） | 事件变更通知 topic（设计保留） |
 
-基础设施新增为零。
-
-几处刻意留出的替换点：后台任务（TTL 扫描、outbox 消费）是 `BackgroundTasks` 的两个注入参数，生产换 pg_cron 与 PGMQ Worker 时调度框架不动；瓦片只提供 JSON 数据源，MVT 渲染归上层瓦片服务；`road_segment_id` 原型期借用 OSM way_id（制图单元），接入 OSR 路网后换成真正的 segment 标识，字段语义不变。Kafka、分库、外部缓存都不做——压测已经给出扩展路径，等真实负载出现再按瓶颈下药。
+五张表各司其职：`event`（聚合根，状态与分数）、`event_verdict`（众验记录，唯一约束 uid×event 兜底幂等）、`event_report`（判重并入审计）、`event_type`（类型字典与 TTL）、`outbox`（事务性发件箱）。索引设计（部分索引的取舍）是第 6 章的主题。

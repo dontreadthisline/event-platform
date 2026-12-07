@@ -32,7 +32,7 @@ ul.task-list li input[type="checkbox"] {
 <script src="site_libs/quarto-search/quarto-search.js"></script>
 <meta name="quarto:offset" content="./">
 <link href="./02-tiles.html" rel="next">
-<link href="./index.html" rel="prev">
+<link href="./book.html" rel="prev">
 <script src="site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
 <script src="site_libs/quarto-html/axe/axe-check.js" type="module"></script>
@@ -306,7 +306,7 @@ document.addEventListener('DOMContentLoaded', function () {
   nav.insertBefore(a, nav.firstChild);
   var g = document.createElement('a');
   g.id = 'evt-github';
-  g.href = 'https://github.com/map-explore/event-platform';
+  g.href = 'https://github.com/dontreadthisline/event-platform';
   g.target = '_blank';
   g.rel = 'noopener';
   g.innerHTML = '<svg width="13" height="13" viewBox="0 0 16 16" style="vertical-align:-2px;margin-right:5px;fill:currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg> GitHub';
@@ -474,7 +474,7 @@ window.Quarto = {
   <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
     <div class="pt-lg-2 mt-2 text-left sidebar-header">
     <div class="sidebar-title mb-0 py-0">
-      <a href="./">事件的上报与消亡</a> 
+      <a href="./book.html">事件的上报与消亡</a> 
     </div>
       </div>
         <div class="mt-2 flex-shrink-0 align-items-center">
@@ -486,7 +486,7 @@ window.Quarto = {
     <ul class="list-unstyled mt-1">
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="./index.html" class="sidebar-item-text sidebar-link">
+  <a href="./book.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">关于这本书</span></a>
   </div>
 </li>
@@ -585,7 +585,7 @@ window.Quarto = {
 </div>
 </div>
 <div class="callout-body-container callout-body">
-<p>一条注定消亡的信息，谁来决定它的死期——上报者、验证者，还是时间本身？三种死法与一种续命机制如何互不越权？</p>
+<p>一条注定消亡的信息，谁来决定它的死期——上报者、验证者，还是时间本身？五种死法与一种续命机制如何互不越权？</p>
 </div>
 </div>
 <p>一切从一张状态机表开始。事件从 ACTIVE 出生，有五种死法：</p>
@@ -644,21 +644,50 @@ window.Quarto = {
   </g>
   <text x="350" y="290" text-anchor="middle" font-size="11.5" fill="#5f7072" font-family="'Kaiti SC','STKaiti',KaiTi,serif">五种死法与一种续命——全部迁移从 ACTIVE 出发，终态不可逆</text>
 </svg>
-<p>最后一行不是笔误：<strong>确认即续命</strong>是这个模型最像生命的地方。每个事件类型携带默认寿命（拥堵 30 分钟、事故 90 分钟、封路 24 小时），每一次 CONFIRM 把 <code>expire_at</code> 重置为”现在 + 默认寿命”——只要还有人路过说”它还在”，它就活着。同理的反向也成立：没有人再确认的事件，在 TTL 到期的那一刻被后台扫描迁入 EXPIRED，无人哀悼。</p>
-<p>寿命有一条硬上限（7 天），防止极端事件被永久续命——长生不老在这个模型里被定义为异常。</p>
+<p>最后一行不是笔误：<strong>确认即续命</strong>是这个模型最像生命的地方。每个事件类型携带默认寿命（拥堵 30 分钟、事故 90 分钟、封路 24 小时、施工 7 天），每一次 CONFIRM 把 <code>expire_at</code> 重置为”现在 + 默认寿命”——只要还有人路过说”它还在”，它就活着。同理的反向也成立：没有人再确认的事件，在 TTL 到期的那一刻被后台扫描迁入 EXPIRED，无人哀悼。</p>
+<p>寿命有一条硬上限（7 天，<code>MAX_ALIVE</code>），续命时取 <code>min(现在 + 默认寿命, 创建时刻 + 7 天)</code>——极端事件被反复续命也不会长生不老，长生不老在这个模型里被定义为异常。</p>
 <section id="信任的算术" class="level2" data-number="1.1">
 <h2 data-number="1.1" class="anchored" data-anchor-id="信任的算术"><span class="header-section-number">1.1</span> 信任的算术</h2>
 <p>谁的事件值得信？系统不给机构特权，只做简单的算术：</p>
 <p><span class="math display">
 \mathrm{score} \;=\; \mathrm{base}(\mathrm{source}) \;+\; \sum_{v \in \mathrm{verdicts}} w(\mathrm{dist}(v)) \times (\pm 1)
 </span></p>
-<p>来源有三档基础置信度：用户上报 0.5，平台挖掘 0.3，官方接入 0.7。每一条众验记录按验证者与事件的距离加权：五百米内权重 1.0，两公里外只剩 0.2——<strong>在场的人的证词更重</strong>，这是众验区别于投票的本质。上报者本人可以投票，但权重为零：你不能为自己的证词作证。</p>
-<p>分数低于透出阈值（1.0）的挖掘事件走<strong>弱透出</strong>通道——出现在结果里，但排序置底、携带醒目的待验证标记。这不是产品装饰，是机制必需：低分不透出会导致”无人验证 → 分数不上 → 永不透出”的死锁。弱透出是挖掘事件进入众验链路的唯一入口。</p>
+<p>来源有三档基础置信度：用户上报 0.5，平台挖掘 0.3，官方接入 0.7。每一条众验记录按<strong>验证者与事件的距离</strong>取权重，实现是一个三档阶梯：</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>验证者与事件的距离</th>
+<th>权重</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>&lt; 500 m</td>
+<td>1.0</td>
+</tr>
+<tr class="even">
+<td>500 m – 2 km</td>
+<td>0.5</td>
+</tr>
+<tr class="odd">
+<td>&gt; 2 km</td>
+<td>0.2</td>
+</tr>
+</tbody>
+</table>
+<p><strong>在场的人的证词更重</strong>，这是众验区别于投票的本质——两公里外的”确认”与路口的确认不等值，物理在场本身就是证据。阶梯的分档（而非线性衰减）是刻意的实现选择：距离的精度本身就只有 GPS 的几十米量级，线性插值是伪精度。上报者本人也可以投票，但权重归零（记录保留、计分无效）：你不能为自己的证词作证。同一用户重复投票由数据库唯一约束兜底，直接幂等返回。</p>
+<p>代入一个完整例子看分数怎么长：一起用户上报的事故出生时 score = 0.5。路口 200 米处一位用户确认（+1.0）→ 1.5；另一人 800 米处确认（+0.5）→ 2.0；远端两人否认（−0.4）→ 1.6。分数在正负之间游走，每个增量都携带位置与方向。</p>
+<p>分数低于透出阈值（1.0）的事件走<strong>弱透出</strong>通道——出现在结果里，但排序置底、携带醒目的待验证标记。判定条件就是 <code>score &lt; 1.0</code>，不区分来源：挖掘事件（初始 0.3）天然落入，用户上报（初始 0.5）在获得第一次确认前也短暂处于弱透出。这不是产品装饰，是机制必需：低分不透出会导致”无人验证 → 分数不上 → 永不透出”的死锁。弱透出是低分事件进入众验链路的唯一入口。</p>
+<p>透出时携带的 <code>needs_verification</code> 标记另有一套判定，比弱透出更宽（它要回答”这条信息现在还新鲜吗”）：</p>
+<pre><code>needs_verification = score &lt; 2.0
+                  OR 从未有人确认过
+                  OR 距上次确认已超过 2 × 默认寿命</code></pre>
+<p>三个条件各挡一种”陈旧”：分数不够高、从未被验证、验证太久远。阈值取 2.0 意味着”至少两人级的信任”才算被充分验证；2×TTL 意味着一个寿命周期内无人续命的拥堵，即使还没过期也不应继续作为可信信息透出——<strong>新鲜度与存活是两个维度</strong>，状态机只管后者。</p>
 </section>
 <section id="判重的裁决" class="level2" data-number="1.2">
 <h2 data-number="1.2" class="anchored" data-anchor-id="判重的裁决"><span class="header-section-number">1.2</span> 判重的裁决</h2>
 <p>同一事件被多人先后上报是常态。上报时按三个维度找既有事件：同一类型、H3 res 9 格子的 k-ring=1 邻域、十分钟时间窗。命中则并入（上报计数加一、计分叠加、寿命刷新），不命中则新建。线性事件（封路、施工）优先按路网 segment 判重——同一条路上的封路天然是同一件事。</p>
-<p>判重的空间语义（为什么是百米格子与七格邻域）在第 3 章展开；时间窗的存在则呼应本章的生死线：<strong>十分钟前的拥堵与现在的拥堵，是同一件事的两个瞬间</strong>——时间窗是生命周期在判重上的投影。</p>
+<p>判重的空间语义（为什么是两百米格子与七格邻域）在第 3 章展开；时间窗的存在则呼应本章的生死线：<strong>十分钟前的拥堵与现在的拥堵，是同一件事的两个瞬间</strong>——时间窗是生命周期在判重上的投影。</p>
 
 
 </section>
@@ -1066,7 +1095,7 @@ window.Quarto = {
   </script>
 <nav class="page-navigation">
   <div class="nav-page nav-page-previous">
-      <a href="./index.html" class="pagination-link" aria-label="关于这本书">
+      <a href="./book.html" class="pagination-link" aria-label="关于这本书">
         <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">关于这本书</span>
       </a>          
   </div>

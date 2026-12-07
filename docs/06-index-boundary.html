@@ -341,7 +341,7 @@ document.addEventListener('DOMContentLoaded', function () {
   nav.insertBefore(a, nav.firstChild);
   var g = document.createElement('a');
   g.id = 'evt-github';
-  g.href = 'https://github.com/map-explore/event-platform';
+  g.href = 'https://github.com/dontreadthisline/event-platform';
   g.target = '_blank';
   g.rel = 'noopener';
   g.innerHTML = '<svg width="13" height="13" viewBox="0 0 16 16" style="vertical-align:-2px;margin-right:5px;fill:currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg> GitHub';
@@ -466,7 +466,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
   <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
     <div class="pt-lg-2 mt-2 text-left sidebar-header">
     <div class="sidebar-title mb-0 py-0">
-      <a href="./">事件的上报与消亡</a> 
+      <a href="./book.html">事件的上报与消亡</a> 
     </div>
       </div>
         <div class="mt-2 flex-shrink-0 align-items-center">
@@ -478,7 +478,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
     <ul class="list-unstyled mt-1">
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="./index.html" class="sidebar-item-text sidebar-link">
+  <a href="./book.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">关于这本书</span></a>
   </div>
 </li>
@@ -581,10 +581,15 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <p>热数据的边界应该物化在哪里？为什么时间条件永远不能进索引谓词，而状态可以？</p>
 </div>
 </div>
-<p>事件系统的数据有一个天然的分界：活跃集（会被查询）与终态集（只等归档）。这个系统用一排部分索引把边界物化进了索引结构：</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">INDEX</span> <span class="op">..</span>. <span class="kw">ON</span> evt.event (h3_res9, type_code) <span class="kw">WHERE</span> status <span class="op">=</span> <span class="st">'ACTIVE'</span>;</span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">INDEX</span> <span class="op">..</span>. <span class="kw">ON</span> evt.event (geom) <span class="kw">USING</span> gist    <span class="kw">WHERE</span> status <span class="op">=</span> <span class="st">'ACTIVE'</span>;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p><code>WHERE status = 'ACTIVE'</code> 不是查询优化，是<strong>成员资格</strong>的定义：事件状态迁移的那一瞬间，PostgreSQL 自动把它移出索引——终态行永远不进热路径扫描集，归档死数据无论积多厚都碰不到活跃查询。</p>
+<p>事件系统的数据有一个天然的分界：活跃集（会被查询）与终态集（只等归档）。这个系统用一排部分索引把边界物化进了索引结构（<code>migrations/001_init.sql</code> 全清单）：</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">INDEX</span> idx_event_res9_type_active  <span class="kw">ON</span> evt.event (h3_res9, type_code) <span class="kw">WHERE</span> status <span class="op">=</span> <span class="st">'ACTIVE'</span>;</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">INDEX</span> idx_event_res8_active       <span class="kw">ON</span> evt.event (h3_res8)            <span class="kw">WHERE</span> status <span class="op">=</span> <span class="st">'ACTIVE'</span>;</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">INDEX</span> idx_event_expire_active     <span class="kw">ON</span> evt.event (expire_at)          <span class="kw">WHERE</span> status <span class="op">=</span> <span class="st">'ACTIVE'</span>;</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">INDEX</span> idx_event_geom_active       <span class="kw">ON</span> evt.event <span class="kw">USING</span> gist (geom)    <span class="kw">WHERE</span> status <span class="op">=</span> <span class="st">'ACTIVE'</span>;</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">INDEX</span> idx_event_segment_active    <span class="kw">ON</span> evt.event (road_segment_id)</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    <span class="kw">WHERE</span> road_segment_id <span class="kw">IS</span> <span class="kw">NOT</span> <span class="kw">NULL</span> <span class="kw">AND</span> status <span class="op">=</span> <span class="st">'ACTIVE'</span>;</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">INDEX</span> idx_outbox_unprocessed      <span class="kw">ON</span> evt.outbox (<span class="kw">id</span>) <span class="kw">WHERE</span> processed_at <span class="kw">IS</span> <span class="kw">NULL</span>;</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>六条索引各有热路径：判重走 <code>(h3_res9, type_code)</code>、路线走廊走 <code>h3_res8</code>、TTL 扫描走 <code>expire_at</code>、瓦片与区域查询走 GIST、segment 直连走 <code>road_segment_id</code>、outbox drain 走未处理行。<code>WHERE status = 'ACTIVE'</code> 不是查询优化，是<strong>成员资格</strong>的定义：事件状态迁移的那一瞬间，PostgreSQL 自动把它移出索引——终态行永远不进热路径扫描集，归档死数据无论积多厚都碰不到活跃查询。</p>
 <section id="压测盖章" class="level2" data-number="6.1">
 <h2 data-number="6.1" class="anchored" data-anchor-id="压测盖章"><span class="header-section-number">6.1</span> 压测盖章</h2>
 <svg viewbox="0 0 700 200" style="display:block;max-width:660px;margin:10px auto 6px;" role="img" aria-label="部分索引边界">
@@ -598,9 +603,8 @@ code span.kw { color: var(--ia-accent-deep) !important; }
     <circle cx="400" cy="104" r="3.5"></circle><circle cx="285" cy="125" r="3.5"></circle><circle cx="420" cy="125" r="3.5"></circle>
   </g>
   <circle cx="480" cy="140" r="4" fill="#c2410c"></circle>
-  <text x="497" y="144" font-size="10.5" fill="#c2410c" font-family="'Kaiti SC','STKaiti',KaiTi,serif">滞留行（已到期未扫）</text>
-  <path d="M482 140 L 545 140" stroke="#c2410c" stroke-width="1.2" stroke-dasharray="3 3"></path>
-  <text x="548" y="144" font-size="10" fill="#c2410c" font-family="ui-monospace,Menlo,monospace">expire_at &gt; now</text>
+  <text x="492" y="158" font-size="10.5" fill="#c2410c" font-family="'Kaiti SC','STKaiti',KaiTi,serif">滞留行（已到期未扫）</text>
+  <text x="492" y="174" font-size="10" fill="#c2410c" font-family="ui-monospace,Menlo,monospace">expire_at &gt; now</text>
   <text x="350" y="190" text-anchor="middle" font-size="11.5" fill="#5f7072" font-family="'Kaiti SC','STKaiti',KaiTi,serif">索引层圈住整座岛；查询层再赶走扫描窗口内的滞留行</text>
 </svg>
 <p>这条设计经过正反两面验证：</p>
@@ -618,7 +622,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <p>所以完整活跃语义是两层，各司其职：</p>
 <pre><code>索引层：WHERE status = 'ACTIVE'        物化的活跃边界（状态迁移自动维护）
 查询层：AND expire_at &gt; now             动态的现在（参数化传入）</code></pre>
-<p>status 挡住已否决事件（REJECTED 的事件往往还没到期，纯 expire 过滤会把它们透出去——正确性倒退）；expire_at 挡住扫描窗口内的滞留行（后台扫描每分钟才跑一轮，滞留为分钟级）。<strong>状态性条件属于索引，时间性条件属于查询</strong>——判据就一条：成员资格求值之后，条件还成立吗。</p>
+<p>status 挡住已否决事件（REJECTED 的事件往往还没到期，纯 expire 过滤会把它们透出去——正确性倒退）；expire_at 挡住扫描窗口内的滞留行（后台扫描 30 秒一轮，滞留至多半分钟）。<strong>状态性条件属于索引，时间性条件属于查询</strong>——判据就一条：成员资格求值之后，条件还成立吗。</p>
 </section>
 <section id="联合索引的实测裁决" class="level2" data-number="6.3">
 <h2 data-number="6.3" class="anchored" data-anchor-id="联合索引的实测裁决"><span class="header-section-number">6.3</span> 联合索引的实测裁决</h2>

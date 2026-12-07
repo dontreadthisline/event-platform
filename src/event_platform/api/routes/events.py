@@ -197,7 +197,8 @@ async def get_event(event_id: int, c: Container = Depends(get_container)) -> Eve
 @router.post("/route/events")
 async def route_recall(
     body: RouteRecallRequest, c: Container = Depends(get_container)
-) -> EventListResponse:
+) -> dict[str, object]:
+    """GeoJSON FeatureCollection：路线召回的事件点要素。"""
     points = (
         [GeoPoint(lng=lng, lat=lat) for lng, lat in body.route] if body.route is not None else None
     )
@@ -206,10 +207,26 @@ async def route_recall(
         route=points,
         corridor_m=float(body.corridor_m),
     )
-    return EventListResponse(
-        count=len(views),
-        items=[EventItem.from_view(v) for v in views],
-    )
+    features: list[dict[str, object]] = []
+    for v in views:
+        e = v.event
+        features.append({
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [e.location.lng, e.location.lat]},
+            "properties": {
+                "event_id": e.id,
+                "type_code": e.type_code,
+                "source": e.source.value,
+                "status": e.status.value,
+                "score": round(e.score, 3),
+                "on_route": v.on_route,
+                "needs_verification": v.needs_verification,
+                "weak_expose": v.weak_expose,
+                "distance_m": v.distance_m,
+                "expire_at": e.expire_at.isoformat(),
+            },
+        })
+    return {"type": "FeatureCollection", "features": features}
 
 
 # ------------------------------------------------------------------

@@ -15,11 +15,11 @@ from .verdict import Verdict
 
 @dataclass(frozen=True, slots=True)
 class TileAggRow:
-    """瓦片聚合分支的库内聚合结果行（传输对象）。"""
+    """瓦片聚合分支：H3 cell id + 聚合计数与类型分布。"""
 
-    cell: int
-    type_code: str
-    count: int
+    cell: str        # H3 hex cell id
+    total: int
+    types: dict[str, int]
 
 
 class EventRepository(Protocol):
@@ -82,7 +82,7 @@ class EventRepository(Protocol):
         ...
 
     async def tile_aggregate(self, z: int, x: int, y: int, resolution: int) -> list[TileAggRow]:
-        """瓦片低层级分支：范围内活跃事件按 H3 父桶聚合（库内 group by）。"""
+        """瓦片低层级分支：H3 cell id + 聚合计数。"""
         ...
 
     async def tile_detail(self, z: int, x: int, y: int, limit: int = 500) -> list[Event]:
@@ -109,9 +109,7 @@ class H3Provider(Protocol):
     def parent(self, cell: int, resolution: int) -> int:
         ...
 
-    def cell_center(self, cell: int) -> GeoPoint:
-        """桶中心坐标（lng, lat）。"""
-        ...
+
 
 
 class Clock(Protocol):

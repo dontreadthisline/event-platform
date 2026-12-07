@@ -1,21 +1,22 @@
-"""用例：瓦片层级查询（文档 3.5，JSON 数据源形态）。
+"""用例：瓦片层级查询（GeoJSON 数据源形态，文档 3.5）。
 
-本系统定位为底层数据源：支持瓦片协议（z/x/y → 空间范围），
-返回聚合计数或事件列表；完整 MVT 瓦片由上层瓦片服务叠加渲染。
-LOD 规则：低层级按 H3 父桶聚合计数，高层级逐事件明细。
+服务端直接产出 GeoJSON FeatureCollection：
+  聚合分支（z ≤ 12）→ Polygon（H3 六边形边界，h3-py 计算）
+  明细分支（z ≥ 13）→ Point（事件坐标）
+前端无需 h3-js，source.setData() 一步消费。
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 
-from ..domain.event import GeoPoint
-from ..domain.ports import Clock, EventRepository, EventTypeCatalog, H3Provider, TileAggRow
+from ..domain.event import Event
+from ..domain.ports import Clock, EventRepository, EventTypeCatalog, TileAggRow
 from .query_events import EventView
 
 DETAIL_MIN_ZOOM = 13
 
 
 def zoom_to_resolution(z: int) -> int:
-    """瓦片层级到 H3 聚合分辨率的映射（文档 3.5 建议初值）。"""
     if z <= 6:
         return 4
     if z <= 9:
@@ -24,84 +25,83 @@ def zoom_to_resolution(z: int) -> int:
 
 
 @dataclass(frozen=True, slots=True)
-class TileCellView:
-    """聚合分支的单个 H3 桶：计数与类型分布。"""
-
-    cell: int
-    resolution: int
-    center: GeoPoint
-    total: int
-    types: dict[str, int]
-
-
-@dataclass(frozen=True, slots=True)
 class TileAggregateView:
-    z: int
-    x: int
-    y: int
-    resolution: int
-    cells: list[TileCellView]
+    features: list[dict[str, object]]
 
 
 @dataclass(frozen=True, slots=True)
 class TileDetailView:
-    z: int
-    x: int
-    y: int
-    views: list[EventView]
+    features: list[dict[str, object]]
 
 
 TileQueryResult = TileAggregateView | TileDetailView
 
 
+def _cell_to_ring(cell: str) -> list[list[float]]:
+    """H3 hex cell → GeoJSON 坐标环 [lng, lat][]。"""
+    from h3 import cell_to_boundary as _h3_boundary  # pyright: ignore[reportUnknownVariableType, reportAttributeAccessIssue]
+    try:
+        # h3-py v4 返回 ((lat, lng), ...)，需翻转为 [lng, lat]
+        raw = _h3_boundary(cell)  # type: ignore[union-attr, misc]
+        ring: list[list[float]] = [[float(lng), float(lat)] for lat, lng in raw]  # type: ignore[misc]
+        return ring if len(ring) >= 3 else []
+    except Exception:
+        return []
+
+
 class TileQueryUseCase:
-    def __init__(self, repo: EventRepository, catalog: EventTypeCatalog, clock: Clock, h3: H3Provider) -> None:
+    def __init__(self, repo: EventRepository, catalog: EventTypeCatalog, clock: Clock) -> None:
         self._repo = repo
         self._catalog = catalog
         self._clock = clock
-        self._h3 = h3
 
     async def execute(self, z: int, x: int, y: int) -> TileQueryResult:
         if z >= DETAIL_MIN_ZOOM:
             events = await self._repo.tile_detail(z, x, y)
             now = self._clock.now()
-            views: list[EventView] = []
+            features: list[dict[str, object]] = []
             for e in events:
                 ttl = await self._catalog.ttl_for(e.type_code)
                 assert ttl is not None
-                views.append(
-                    EventView(
-                        event=e,
-                        distance_m=-1.0,
-                        on_route=False,
-                        needs_verification=e.needs_verification(ttl, now),
-                        weak_expose=e.is_weak_expose(),
-                    )
-                )
-            return TileDetailView(z=z, x=x, y=y, views=views)
+                features.append(self._event_to_feature(e, ttl, now))
+            return TileDetailView(features=features)
 
         resolution = zoom_to_resolution(z)
         rows: list[TileAggRow] = await self._repo.tile_aggregate(z, x, y, resolution)
-        centers: dict[int, GeoPoint] = {}
-        totals: dict[int, int] = {}
-        types_by_cell: dict[int, dict[str, int]] = {}
-        for row in rows:
-            if row.cell not in centers:
-                centers[row.cell] = self._h3.cell_center(row.cell)
-                totals[row.cell] = 0
-                types_by_cell[row.cell] = {}
-            totals[row.cell] += row.count
-            cell_types = types_by_cell[row.cell]
-            cell_types[row.type_code] = cell_types.get(row.type_code, 0) + row.count
-        cells = [
-            TileCellView(
-                cell=cell,
-                resolution=resolution,
-                center=center,
-                total=totals[cell],
-                types=types_by_cell[cell],
-            )
-            for cell, center in centers.items()
-        ]
-        cells.sort(key=lambda c: -c.total)
-        return TileAggregateView(z=z, x=x, y=y, resolution=resolution, cells=cells)
+        features = []
+        for r in rows:
+            ring = _cell_to_ring(r.cell)
+            if not ring:
+                continue
+            features.append({
+                "type": "Feature",
+                "geometry": {"type": "Polygon", "coordinates": [ring]},
+                "properties": {"n": r.total, "types": r.types},
+            })
+        return TileAggregateView(features=features)
+
+    def _event_to_feature(self, e: Event, ttl: object, now: datetime) -> dict[str, object]:
+        ev = EventView(
+            event=e,
+            distance_m=-1.0,
+            on_route=False,
+            needs_verification=e.needs_verification(ttl, now),  # type: ignore[arg-type]
+            weak_expose=e.is_weak_expose(),
+        )
+        return {
+            "type": "Feature",
+            "geometry": {
+                "type": "Point",
+                "coordinates": [e.location.lng, e.location.lat],
+            },
+            "properties": {
+                "event_id": e.id,
+                "type_code": e.type_code,
+                "source": e.source.value,
+                "status": e.status.value,
+                "score": round(e.score, 3),
+                "expire_at": e.expire_at.isoformat(),
+                "needs_verification": ev.needs_verification,
+                "weak_expose": ev.weak_expose,
+            },
+        }

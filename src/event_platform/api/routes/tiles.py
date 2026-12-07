@@ -1,44 +1,38 @@
-"""接口层：瓦片协议路由（JSON 数据源形态，供上层瓦片服务叠加）。"""
+"""接口层：瓦片协议路由（GeoJSON 数据源形态，供上层瓦片服务/前端直接消费）。
 
-from typing import Literal
+聚合分支（z ≤ 12）：H3 六边形 Polygon FeatureCollection（服务端预计算边界）
+明细分支（z ≥ 13）：事件点 Point FeatureCollection
+"""
 
 from fastapi import APIRouter, Depends, Path
 from pydantic import BaseModel
 
-from ...application.query_tiles import TileAggregateView
+from ...application.query_tiles import TileAggregateView, TileDetailView
 from ..deps import Container
-from .events import EventItem, get_container
+from .events import get_container
 
 router = APIRouter(prefix="/v1")
 
 
 class TileCellItem(BaseModel):
-    """聚合分支的单桶：cell、桶中心、计数与类型分布。"""
+    """聚合分支的单个 Feature properties。"""
 
-    cell: int
-    resolution: int
-    lng: float
-    lat: float
-    total: int
+    n: int
     types: dict[str, int]
 
 
 class TileAggregateResponse(BaseModel):
-    z: int
-    x: int
-    y: int
-    mode: Literal["aggregate"]
-    resolution: int
-    cells: list[TileCellItem]
+    """GeoJSON FeatureCollection：六边形面要素。"""
+
+    type: str = "FeatureCollection"
+    features: list[dict[str, object]]
 
 
 class TileDetailResponse(BaseModel):
-    z: int
-    x: int
-    y: int
-    mode: Literal["detail"]
-    count: int
-    items: list[EventItem]
+    """GeoJSON FeatureCollection：事件点要素。"""
+
+    type: str = "FeatureCollection"
+    features: list[dict[str, object]]
 
 
 TileResponse = TileAggregateResponse | TileDetailResponse
@@ -53,30 +47,6 @@ async def query_tile(
 ) -> TileResponse:
     result = await c.query_tile.execute(z, x, y)
     if isinstance(result, TileAggregateView):
-        return TileAggregateResponse(
-            z=result.z,
-            x=result.x,
-            y=result.y,
-            mode="aggregate",
-            resolution=result.resolution,
-            cells=[
-                TileCellItem(
-                    cell=cell.cell,
-                    resolution=cell.resolution,
-                    lng=cell.center.lng,
-                    lat=cell.center.lat,
-                    total=cell.total,
-                    types=cell.types,
-                )
-                for cell in result.cells
-            ],
-        )
-    detail = result  # narrow 后为 TileDetailView
-    return TileDetailResponse(
-        z=detail.z,
-        x=detail.x,
-        y=detail.y,
-        mode="detail",
-        count=len(detail.views),
-        items=[EventItem.from_view(v) for v in detail.views],
-    )
+        return TileAggregateResponse(features=result.features)
+    detail: TileDetailView = result
+    return TileDetailResponse(features=detail.features)

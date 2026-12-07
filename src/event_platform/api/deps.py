@@ -52,6 +52,6 @@ def build_container(settings: Settings, pool: Pool) -> Container:
         submit_verdict=SubmitVerdictUseCase(repo, catalog, clock),
         withdraw_event=WithdrawEventUseCase(repo),
         route_recall=RouteRecallUseCase(repo, catalog, clock, h3),
-        query_tile=TileQueryUseCase(repo, catalog, clock, h3),
+        query_tile=TileQueryUseCase(repo, catalog, clock),
         sweep_expired=SweepExpiredEventsUseCase(repo, clock),
     )

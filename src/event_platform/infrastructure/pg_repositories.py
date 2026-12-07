@@ -338,23 +338,37 @@ class PgEventRepository:
         return [int(r["event_id"]) for r in rows]
 
     async def tile_aggregate(self, z: int, x: int, y: int, resolution: int) -> list[TileAggRow]:
-        """低层级瓦片：ST_TileEnvelope 圈定范围，库内按 H3 父桶 group by（文档 3.5 聚合分支）。"""
+        """H3 cell id + 聚合计数（边界由应用层用 h3-py 计算）。"""
         sql = """
-            SELECT h3_cell_to_parent(e.h3_res9::h3index, %(res)s::integer) AS cell,
-                   e.type_code AS type_code,
-                   count(*) AS cnt
-            FROM evt.event e
-            WHERE e.status = 'ACTIVE' AND e.expire_at > now()
-              AND e.geom::geometry && ST_Transform(ST_TileEnvelope(%(z)s, %(x)s, %(y)s), 4326)
-            GROUP BY 1, 2
+            WITH bounds AS (
+                SELECT ST_TileEnvelope(%(z)s, %(x)s, %(y)s) AS e
+            ),
+            agg AS (
+                SELECT h3_cell_to_parent(e.h3_res9::h3index, %(res)s::integer) AS cell,
+                       e.type_code AS type_code,
+                       count(*) AS cnt
+                FROM evt.event e, bounds
+                WHERE e.status = 'ACTIVE' AND e.expire_at > now()
+                  AND e.geom::geometry && ST_Transform((SELECT e FROM bounds), 4326)
+                GROUP BY 1, 2
+            )
+            SELECT
+                cell::text AS cell,
+                sum(cnt) AS total,
+                jsonb_object_agg(type_code, cnt) AS types
+            FROM agg
+            GROUP BY cell
+            ORDER BY total DESC
         """
         async with self._pool.connection() as conn:
-            cur = await conn.execute(
-                sql, {"res": resolution, "z": z, "x": x, "y": y}
-            )
+            cur = await conn.execute(sql, {"z": z, "x": x, "y": y, "res": resolution})
             rows = await cur.fetchall()
         return [
-            TileAggRow(cell=int(str(r["cell"]), 16), type_code=str(r["type_code"]), count=int(r["cnt"]))
+            TileAggRow(
+                cell=str(r["cell"]),
+                total=int(r["total"]),
+                types={k: int(v) for k, v in r["types"].items()},
+            )
             for r in rows
         ]
 

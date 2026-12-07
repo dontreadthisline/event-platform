@@ -98,10 +98,12 @@ class TestQuery:
         )
         r = await client.post("/v1/route/events", json={"segment_ids": ["seg-001"]})
         body: dict[str, Any] = r.json()
-        assert body["count"] >= 1
-        item = body["items"][0]
-        assert item["type_code"] == "ACCIDENT"
-        assert item["on_route"] is True
+        assert body["type"] == "FeatureCollection"
+        assert len(body["features"]) >= 1
+        feat = body["features"][0]
+        assert feat["geometry"]["type"] == "Point"
+        assert feat["properties"]["type_code"] == "ACCIDENT"
+        assert feat["properties"]["on_route"] is True
 
     async def test_segment_recall_misses_other_segments(self, client: AsyncClient) -> None:
         await client.post(
@@ -109,13 +111,13 @@ class TestQuery:
             json={"type_code": "ACCIDENT", **P1, "uid": 100, "road_segment_id": "seg-001"},
         )
         r = await client.post("/v1/route/events", json={"segment_ids": ["seg-other"]})
-        assert r.json()["count"] == 0
+        assert r.json()["features"] == []
 
     async def test_segment_recall_excludes_unlinked_events(self, client: AsyncClient) -> None:
         """未挂 segment 的事件（无 road_segment_id）不进入直连结果。"""
         await client.post("/v1/events", json={"type_code": "JAM", **P1, "uid": 100})
         r = await client.post("/v1/route/events", json={"segment_ids": ["seg-001"]})
-        assert r.json()["count"] == 0
+        assert r.json()["features"] == []
 
     async def test_nearby_corridor_optional(self, client: AsyncClient) -> None:
         """可选周边形态：corridor_m > 0 且提供几何时，无 segment 的事件按走廊命中。"""
@@ -126,10 +128,11 @@ class TestQuery:
             json={"segment_ids": ["seg-none"], "route": route, "corridor_m": 600},
         )
         body: dict[str, Any] = r.json()
-        assert body["count"] >= 1
-        item = body["items"][0]
-        assert item["on_route"] is False
-        assert item["distance_m"] <= 600
+        assert body["type"] == "FeatureCollection"
+        assert len(body["features"]) >= 1
+        feat = body["features"][0]
+        assert feat["properties"]["on_route"] is False
+        assert feat["properties"]["distance_m"] <= 600
 
     async def test_nearby_corridor_degrades_without_route(self, client: AsyncClient) -> None:
         """降级：corridor_m > 0 但未提供几何，仅返回直连结果。"""
@@ -137,7 +140,7 @@ class TestQuery:
         r = await client.post(
             "/v1/route/events", json={"segment_ids": ["seg-none"], "corridor_m": 600}
         )
-        assert r.json()["count"] == 0
+        assert r.json()["features"] == []
 
     async def test_corridor_excludes_far(self, client: AsyncClient) -> None:
         await client.post("/v1/events", json={"type_code": "ACCIDENT", **FAR})
@@ -146,7 +149,7 @@ class TestQuery:
             "/v1/route/events",
             json={"segment_ids": ["seg-none"], "route": route, "corridor_m": 300},
         )
-        assert r.json()["count"] == 0
+        assert r.json()["features"] == []
 
     async def test_mined_event_weak_expose(self, client: AsyncClient) -> None:
         await client.post(
@@ -159,10 +162,10 @@ class TestQuery:
             "/v1/route/events",
             json={"segment_ids": ["seg-none"], "route": route, "corridor_m": 800},
         )
-        item: dict[str, Any] = r.json()["items"][0]
-        assert item["source"] == "MINED"
-        assert item["weak_expose"] is True
-        assert item["needs_verification"] is True
+        feat = r.json()["features"][0]
+        assert feat["properties"]["source"] == "MINED"
+        assert feat["properties"]["weak_expose"] is True
+        assert feat["properties"]["needs_verification"] is True
 
 
 class TestLifecycle:

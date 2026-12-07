@@ -8,7 +8,6 @@ h3-py v4 的 API 以十六进制字符串表示 cell，此处统一转换。
 
 import h3
 
-from ..domain.geometry import GeoPoint
 
 
 class H3PyProvider:
@@ -21,6 +20,3 @@ class H3PyProvider:
     def parent(self, cell: int, resolution: int) -> int:
         return int(h3.cell_to_parent(f"{cell:x}", resolution), 16)
 
-    def cell_center(self, cell: int) -> GeoPoint:
-        lat, lng = h3.cell_to_latlng(f"{cell:x}")
-        return GeoPoint(lng=lng, lat=lat)

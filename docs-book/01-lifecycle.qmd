@@ -1,85 +1,34 @@
-# 事件的一生 {#sec-lifecycle}
+# 一条拥堵记录的三十分钟 {#sec-lifecycle}
 
-::: {.callout-important title="本章问题"}
-一条注定消亡的信息，谁来决定它的死期——上报者、验证者，还是时间本身？五种死法与一种续命机制如何互不越权？
-:::
+类型字典给拥堵设了 30 分钟的初始有效期。下面假设所有报告都及时到达，第二次上报满足合并条件，确认和否认来自不同的用户。
 
-一切从一张状态机表开始。事件从 ACTIVE 出生，有五种死法：
+| 时刻 | 观察 | 分数 | 确认 / 否认 | 过期时刻 |
+|---|---|---:|---:|---|
+| 08:00 | 用户首次上报 | 0.5 | 0 / 0 | 08:30 |
+| 08:04 | 另一人上报，合并 | 1.0 | 0 / 0 | 08:34 |
+| 08:09 | 距路口 200 米处确认 | 2.0 | 1 / 0 | 08:39 |
+| 08:15 | 距路口 800 米处否认 | 1.5 | 1 / 1 | 08:39 |
 
-| 迁移 | 触发条件 |
-| ---- | ---- |
-| ACTIVE → EXPIRED | TTL 到期（唯一的自然死因） |
-| ACTIVE → REJECTED | 三个独立用户否认，且无人确认 |
-| ACTIVE → RESOLVED | 上报者撤回、或官方解除 |
-| ACTIVE → MERGED | 被判重并入既有事件（审计语义） |
-| ACTIVE → ACTIVE | 一次有效确认——续命 |
+两次上报并成一条事件。主表的 `report_count` 从零开始，只记录追加合并的次数。此时它等于 1。若想知道收过几次原始上报，要查上报明细。
 
-```{=html}
-<svg viewBox="0 0 700 300" style="display:block;max-width:660px;margin:10px auto 6px;" role="img" aria-label="事件生命周期状态机">
-  <defs><marker id="ar1" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#0e6b5c"/></marker></defs>
-  <circle cx="350" cy="70" r="34" fill="#fff" stroke="#0e6b5c" stroke-width="1.8"/>
-  <text x="350" y="66" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1c2b2d" font-family="ui-monospace,Menlo,monospace">ACTIVE</text>
-  <text x="350" y="82" text-anchor="middle" font-size="9.5" fill="#5f7072" font-family="ui-monospace,Menlo,monospace">TTL · score</text>
-  <path d="M312 42 A 40 40 0 0 1 350 24" stroke="#0e6b5c" stroke-width="1.4" fill="none" marker-end="url(#ar1)"/>
-  <text x="278" y="24" text-anchor="middle" font-size="12" fill="#0e6b5c" font-family="'Kaiti SC','STKaiti',KaiTi,serif">确认即续命</text>
-  <g font-family="'Kaiti SC','STKaiti',KaiTi,serif" font-size="12" text-anchor="middle">
-    <circle cx="90" cy="200" r="30" fill="#f4f4f2" stroke="#9aa8a9" stroke-width="1.4" stroke-dasharray="3 3"/>
-    <text x="90" y="196" font-size="10.5" fill="#5f7072" font-family="ui-monospace,Menlo,monospace">EXPIRED</text><text x="90" y="209" font-size="9" fill="#9aa8a9" font-family="'Kaiti SC','STKaiti',KaiTi,serif">自然到期</text>
-    <circle cx="232" cy="238" r="30" fill="#f4f4f2" stroke="#9aa8a9" stroke-width="1.4" stroke-dasharray="3 3"/>
-    <text x="232" y="234" font-size="10.5" fill="#5f7072" font-family="ui-monospace,Menlo,monospace">REJECTED</text><text x="232" y="247" font-size="9" fill="#9aa8a9" font-family="'Kaiti SC','STKaiti',KaiTi,serif">众验否决</text>
-    <circle cx="468" cy="238" r="30" fill="#f4f4f2" stroke="#9aa8a9" stroke-width="1.4" stroke-dasharray="3 3"/>
-    <text x="468" y="234" font-size="10.5" fill="#5f7072" font-family="ui-monospace,Menlo,monospace">RESOLVED</text><text x="468" y="247" font-size="9" fill="#9aa8a9" font-family="'Kaiti SC','STKaiti',KaiTi,serif">撤回/解除</text>
-    <circle cx="610" cy="200" r="30" fill="#f4f4f2" stroke="#9aa8a9" stroke-width="1.4" stroke-dasharray="3 3"/>
-    <text x="610" y="196" font-size="10.5" fill="#5f7072" font-family="ui-monospace,Menlo,monospace">MERGED</text><text x="610" y="209" font-size="9" fill="#9aa8a9" font-family="'Kaiti SC','STKaiti',KaiTi,serif">判重并入</text>
-  </g>
-  <g stroke="#0e6b5c" stroke-width="1.4" fill="none">
-    <path d="M330 100 L 112 173" marker-end="url(#ar1)"/>
-    <path d="M340 103 L 232 207" marker-end="url(#ar1)"/>
-    <path d="M360 103 L 468 207" marker-end="url(#ar1)"/>
-    <path d="M370 100 L 588 173" marker-end="url(#ar1)"/>
-  </g>
-  <text x="350" y="290" text-anchor="middle" font-size="11.5" fill="#5f7072" font-family="'Kaiti SC','STKaiti',KaiTi,serif">五种死法与一种续命——全部迁移从 ACTIVE 出发，终态不可逆</text>
-</svg>
-```
+## 分数和票数分开算
 
-最后一行不是笔误：**确认即续命**是这个模型最像生命的地方。每个事件类型携带默认寿命（拥堵 30 分钟、事故 90 分钟、封路 24 小时、施工 7 天），每一次 CONFIRM 把 `expire_at` 重置为"现在 + 默认寿命"——只要还有人路过说"它还在"，它就活着。同理的反向也成立：没有人再确认的事件，在 TTL 到期的那一刻被后台扫描迁入 EXPIRED，无人哀悼。
+用户、挖掘程序、合作方的上报分别贡献 0.5、0.3、0.7 分。确认加分，否认减分。权重取决于投票位置与事件位置之间的球面距离。
 
-寿命有一条硬上限（7 天，`MAX_ALIVE`），续命时取 `min(现在 + 默认寿命, 创建时刻 + 7 天)`——极端事件被反复续命也不会长生不老，长生不老在这个模型里被定义为异常。
+| 距离 | 权重 |
+|---|---:|
+| 小于 500 米 | 1.0 |
+| 从 500 米到不足 2 公里 | 0.5 |
+| 至少 2 公里 | 0.2 |
 
-## 信任的算术
+上报者本人投票，权重为零。当前实现仍会累计票数，确认还会触发续期。这一点在测试时尤其容易漏掉。
 
-谁的事件值得信？系统不给机构特权，只做简单的算术：
+分数低于 1 时，结果带有弱提示标记。分数低于 2、尚未确认过，或上次确认距今已超过两倍有效期时，结果还会标记为待核实。合并上报也会刷新上次确认时间，但不会增加确认票数。
 
-$$
-\mathrm{score} \;=\; \mathrm{base}(\mathrm{source}) \;+\; \sum_{v \in \mathrm{verdicts}} w(\mathrm{dist}(v)) \times (\pm 1)
-$$
+## 何时撤下标记
 
-来源有三档基础置信度：用户上报 0.5，平台挖掘 0.3，官方接入 0.7。每一条众验记录按**验证者与事件的距离**取权重，实现是一个三档阶梯：
+累计收到至少三张否认票，且从未收到确认票，事件才会因否认转为 `REJECTED`。上例已经有一票确认，所以再来两票否认也不会触发这条规则。主动撤回转为 `RESOLVED`。合并上报保留原事件的 `ACTIVE` 状态，明细里才记录 `MERGED`。
 
-| 验证者与事件的距离 | 权重 |
-| ---- | ---- |
-| < 500 m | 1.0 |
-| 500 m – 2 km | 0.5 |
-| > 2 km | 0.2 |
+首次到期时间从观察时刻起算。合并或确认时，重新从处理时刻加上有效期，最晚到创建后的第七天。否认不续期。默认每 30 秒运行一次扫描，把到期的活跃行改为 `EXPIRED`，同时把这些编号写入消息表。
 
-**在场的人的证词更重**，这是众验区别于投票的本质——两公里外的"确认"与路口的确认不等值，物理在场本身就是证据。阶梯的分档（而非线性衰减）是刻意的实现选择：距离的精度本身就只有 GPS 的几十米量级，线性插值是伪精度。上报者本人也可以投票，但权重归零（记录保留、计分无效）：你不能为自己的证词作证。同一用户重复投票由数据库唯一约束兜底，直接幂等返回。
-
-代入一个完整例子看分数怎么长：一起用户上报的事故出生时 score = 0.5。路口 200 米处一位用户确认（+1.0）→ 1.5；另一人 800 米处确认（+0.5）→ 2.0；远端两人否认（−0.4）→ 1.6。分数在正负之间游走，每个增量都携带位置与方向。
-
-分数低于透出阈值（1.0）的事件走**弱透出**通道——出现在结果里，但排序置底、携带醒目的待验证标记。判定条件就是 `score < 1.0`，不区分来源：挖掘事件（初始 0.3）天然落入，用户上报（初始 0.5）在获得第一次确认前也短暂处于弱透出。这不是产品装饰，是机制必需：低分不透出会导致"无人验证 → 分数不上 → 永不透出"的死锁。弱透出是低分事件进入众验链路的唯一入口。
-
-透出时携带的 `needs_verification` 标记另有一套判定，比弱透出更宽（它要回答"这条信息现在还新鲜吗"）：
-
-```
-needs_verification = score < 2.0
-                  OR 从未有人确认过
-                  OR 距上次确认已超过 2 × 默认寿命
-```
-
-三个条件各挡一种"陈旧"：分数不够高、从未被验证、验证太久远。阈值取 2.0 意味着"至少两人级的信任"才算被充分验证；2×TTL 意味着一个寿命周期内无人续命的拥堵，即使还没过期也不应继续作为可信信息透出——**新鲜度与存活是两个维度**，状态机只管后者。
-
-## 判重的裁决
-
-同一事件被多人先后上报是常态。上报时按三个维度找既有事件：同一类型、H3 res 9 格子的 k-ring=1 邻域、十分钟时间窗。命中则并入（上报计数加一、计分叠加、寿命刷新），不命中则新建。线性事件（封路、施工）优先按路网 segment 判重——同一条路上的封路天然是同一件事。
-
-判重的空间语义（为什么是两百米格子与七格邻域）在第 3 章展开；时间窗的存在则呼应本章的生死线：**十分钟前的拥堵与现在的拥堵，是同一件事的两个瞬间**——时间窗是生命周期在判重上的投影。
+08:39:01 查询路线，即使扫描还没运行，过期事件也已被时间条件滤掉。按编号查详情则仍可能看到 `ACTIVE`。判重查询也只检查状态，没有独立检查过期时间。这三处读取的是同一张表，判断条件各不相同。

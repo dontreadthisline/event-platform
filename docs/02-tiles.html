@@ -2,18 +2,24 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
 
 <meta charset="utf-8">
-<meta name="generator" content="quarto-1.8.27">
+<meta name="generator" content="quarto-1.11.10">
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="基于 PostgreSQL 的交通事件上报与众验系统设计之书：事件即数据、空间问题变成集合问题、透出即众验。数据来自真实 OSM 路网，结论经过压测检验。">
+<meta name="description" content="两位司机在同一个路口报了拥堵。为什么地图只出现一个标记？半小时后，没人再经过那里，标记又该怎样消失？从一条上报记录看空间判重、投票和过期处理如何配合。">
 
-<title>2&nbsp; 瓦片图的层级系统 – 事件的上报与消亡</title>
+<title>5&nbsp; 把上千个点放进一张瓦片 – 事件的上报与消亡</title>
 <style>
-code{white-space: pre-wrap;}
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
 span.smallcaps{font-variant: small-caps;}
-div.columns{display: flex; gap: min(4vw, 1.5em);}
-div.column{flex: auto; overflow-x: auto;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
 div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
 ul.task-list{list-style: none;}
 ul.task-list li input[type="checkbox"] {
@@ -31,19 +37,19 @@ ul.task-list li input[type="checkbox"] {
 <script src="site_libs/quarto-search/fuse.min.js"></script>
 <script src="site_libs/quarto-search/quarto-search.js"></script>
 <meta name="quarto:offset" content="./">
-<link href="./03-h3.html" rel="next">
-<link href="./01-lifecycle.html" rel="prev">
+<link href="./06-index-boundary.html" rel="next">
+<link href="./05-funnels.html" rel="prev">
 <script src="site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
-<script src="site_libs/quarto-html/axe/axe-check.js" type="module"></script>
+<script src="site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
 <script src="site_libs/quarto-html/popper.min.js"></script>
 <script src="site_libs/quarto-html/tippy.umd.min.js"></script>
 <script src="site_libs/quarto-html/anchor.min.js"></script>
 <link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
-<link href="site_libs/quarto-html/quarto-syntax-highlighting-ed96de9b727972fe78a7b5d16c58bf87.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-c93025ad43199b37c97217bfed81a3d5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-4d0f0a6d59bb1ab73db209c92c935db4.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-f91671ebb9369859f7983e98d0131cd7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "sidebar",
   "copy-button": false,
@@ -404,7 +410,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 }
 </style>
 
-  <script defer="" src="resources/libs/katex/katex.min.js"></script>
+  <script>window.backupDefine = window.define; window.define = undefined;</script><script src="resources/libs/katex/katex.min.js"></script>
   <script>document.addEventListener("DOMContentLoaded", function () {
  var mathElements = document.getElementsByClassName("math");
  var macros = [];
@@ -419,7 +425,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
    });
 }}});
   </script>
-  <link rel="stylesheet" href="resources/libs/katex/katex.min.css">
+  <script>window.define = window.backupDefine; window.backupDefine = undefined;</script><link rel="stylesheet" href="resources/libs/katex/katex.min.css">
 
 <script type="text/javascript">
 const typesetMath = (el) => {
@@ -450,17 +456,17 @@ window.Quarto = {
 
 </head>
 
-<body class="nav-sidebar floating quarto-light">
+<body class="nav-sidebar floating quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
 
 <div id="quarto-search-results"></div>
   <header id="quarto-header" class="headroom fixed-top">
-  <nav class="quarto-secondary-nav">
+  <nav class="quarto-secondary-nav" aria-label="Toolbar">
     <div class="container-fluid d-flex">
       <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./02-tiles.html"><span class="chapter-number">2</span>&nbsp; <span class="chapter-title">瓦片图的层级系统</span></a></li></ol></nav>
-        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./02-tiles.html"><span class="chapter-number">5</span>&nbsp; <span class="chapter-title">把上千个点放进一张瓦片</span></a></li></ol></nav>
+        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
       <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
         <i class="bi bi-search"></i>
@@ -471,7 +477,7 @@ window.Quarto = {
 <!-- content -->
 <div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
 <!-- sidebar -->
-  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="Site">
     <div class="pt-lg-2 mt-2 text-left sidebar-header">
     <div class="sidebar-title mb-0 py-0">
       <a href="./book.html">事件的上报与消亡</a> 
@@ -487,55 +493,55 @@ window.Quarto = {
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="./book.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">关于这本书</span></a>
-  </div>
-</li>
-        <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="./01-lifecycle.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text"><span class="chapter-number">1</span>&nbsp; <span class="chapter-title">事件的一生</span></span></a>
-  </div>
-</li>
-        <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="./02-tiles.html" class="sidebar-item-text sidebar-link active">
- <span class="menu-text"><span class="chapter-number">2</span>&nbsp; <span class="chapter-title">瓦片图的层级系统</span></span></a>
-  </div>
-</li>
-        <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="./03-h3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text"><span class="chapter-number">3</span>&nbsp; <span class="chapter-title">H3：六边形如何铺满地球</span></span></a>
+ <span class="menu-text">路口那条提醒去哪了？</span></a>
   </div>
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="./04-architecture.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text"><span class="chapter-number">4</span>&nbsp; <span class="chapter-title">架构总览</span></span></a>
+ <span class="menu-text"><span class="chapter-number">1</span>&nbsp; <span class="chapter-title">一次上报怎样落库</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./01-lifecycle.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">2</span>&nbsp; <span class="chapter-title">一条拥堵记录的三十分钟</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./03-h3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">3</span>&nbsp; <span class="chapter-title">隔着格线的两次上报</span></span></a>
   </div>
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="./05-funnels.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text"><span class="chapter-number">5</span>&nbsp; <span class="chapter-title">先集合，后几何</span></span></a>
+ <span class="menu-text"><span class="chapter-number">4</span>&nbsp; <span class="chapter-title">这条路上，还是这条路旁</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./02-tiles.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text"><span class="chapter-number">5</span>&nbsp; <span class="chapter-title">把上千个点放进一张瓦片</span></span></a>
   </div>
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="./06-index-boundary.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text"><span class="chapter-number">6</span>&nbsp; <span class="chapter-title">索引即边界</span></span></a>
+ <span class="menu-text"><span class="chapter-number">6</span>&nbsp; <span class="chapter-title">哪些条件适合写进索引</span></span></a>
   </div>
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="./07-benchmark.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text"><span class="chapter-number">7</span>&nbsp; <span class="chapter-title">压测报告</span></span></a>
+ <span class="menu-text"><span class="chapter-number">7</span>&nbsp; <span class="chapter-title">为什么缩小地图反而更慢</span></span></a>
   </div>
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="./08-api.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text"><span class="chapter-number">8</span>&nbsp; <span class="chapter-title">接口参考</span></span></a>
+ <span class="menu-text"><span class="chapter-number">8</span>&nbsp; <span class="chapter-title">上报、确认与查找</span></span></a>
   </div>
 </li>
     </ul>
@@ -544,24 +550,21 @@ window.Quarto = {
 <div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
 <!-- margin-sidebar -->
     <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
-        <nav id="TOC" role="doc-toc" class="toc-active">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
     <h2 id="toc-title">Table of contents</h2>
    
   <ul>
-  <li><a href="#三个整数的宇宙" id="toc-三个整数的宇宙" class="nav-link active" data-scroll-target="#三个整数的宇宙"><span class="header-section-number">2.1</span> 三个整数的宇宙</a></li>
-  <li><a href="#从三个整数到地理范围两行公式" id="toc-从三个整数到地理范围两行公式" class="nav-link" data-scroll-target="#从三个整数到地理范围两行公式"><span class="header-section-number">2.2</span> 从三个整数到地理范围：两行公式</a></li>
-  <li><a href="#本系统算式交给库内" id="toc-本系统算式交给库内" class="nav-link" data-scroll-target="#本系统算式交给库内"><span class="header-section-number">2.3</span> 本系统：算式交给库内</a></li>
-  <li><a href="#lod缩放级别的代价守恒" id="toc-lod缩放级别的代价守恒" class="nav-link" data-scroll-target="#lod缩放级别的代价守恒"><span class="header-section-number">2.4</span> LOD：缩放级别的代价守恒</a></li>
-  <li><a href="#本系统的位置geojson-数据源" id="toc-本系统的位置geojson-数据源" class="nav-link" data-scroll-target="#本系统的位置geojson-数据源"><span class="header-section-number">2.5</span> 本系统的位置：GeoJSON 数据源</a></li>
+  <li><a href="#从瓦片编号找到查询范围" id="toc-从瓦片编号找到查询范围" class="nav-link active" data-scroll-target="#从瓦片编号找到查询范围"><span class="header-section-number">5.1</span> 从瓦片编号找到查询范围</a></li>
+  <li><a href="#先裁范围后做统计" id="toc-先裁范围后做统计" class="nav-link" data-scroll-target="#先裁范围后做统计"><span class="header-section-number">5.2</span> 先裁范围，后做统计</a></li>
   </ul>
 </nav>
     </div>
 <!-- main -->
-<main class="content" id="quarto-document-content">
+<main class="content" id="quarto-document-content" tabindex="-1">
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title"><span id="sec-tiles" class="quarto-section-identifier"><span class="chapter-number">2</span>&nbsp; <span class="chapter-title">瓦片图的层级系统</span></span></h1>
+<h1 class="title"><span id="sec-tiles" class="quarto-section-identifier"><span class="chapter-number">5</span>&nbsp; <span class="chapter-title">把上千个点放进一张瓦片</span></span></h1>
 </div>
 
 
@@ -578,23 +581,7 @@ window.Quarto = {
 </header>
 
 
-<div class="callout callout-style-default callout-important callout-titled" title="本章问题">
-<div class="callout-header d-flex align-content-center">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Important</span>本章问题
-</div>
-</div>
-<div class="callout-body-container callout-body">
-<p>地图上的”缩放”在数据层意味着什么？为什么全球几十亿张瓦片可以用三个整数编址，且每张瓦片的查询代价近似恒定？Web Mercator 的 ±85.05° 截断为什么恰好是这个数？</p>
-</div>
-</div>
-<p>地图在屏幕上的呈现依赖一个上世纪的发明：<strong>金字塔切图</strong>。一切从两个朴素约束出发：屏幕只有几百万像素，而世界的细节是无限的——全尺寸的”博尔赫斯地图”永远画不完。唯一的出路是<strong>按视野的粗细分级供图</strong>（LOD），而分级供图的编址方案必须便宜到三个整数。</p>
-<section id="三个整数的宇宙" class="level2" data-number="2.1">
-<h2 data-number="2.1" class="anchored" data-anchor-id="三个整数的宇宙"><span class="header-section-number">2.1</span> 三个整数的宇宙</h2>
-<p>把地球投影成一张正方形（Web Mercator），z=0 时它是唯一一张 256×256 像素的图。z 每加一，每张图切成四张。于是在任意层级 z，世界由 <span class="math inline">2^z \times 2^z</span> 张瓦片组成——三个整数 <span class="math inline">(z, x, y)</span> 唯一确定一张。</p>
+<p>从街口缩小到全城，屏幕能同时容纳的标记数量没有增加。服务在第 13 级切换表示方式。街道层级返回具体事件，城市层级把事件合并成带有数量和类型分布的区域。</p>
 <svg viewbox="0 0 700 240" style="display:block;max-width:660px;margin:10px auto 6px;" role="img" aria-label="瓦片金字塔">
   <defs><marker id="ar2" markerwidth="7" markerheight="7" refx="5" refy="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#0e6b5c"></path></marker></defs>
   <g stroke="#0e6b5c" stroke-width="1.5" fill="#eef4f2">
@@ -612,81 +599,52 @@ window.Quarto = {
   </g>
   <text x="350" y="228" text-anchor="middle" font-size="11.5" fill="#5f7072" font-family="'Kaiti SC','STKaiti',KaiTi,serif">每加一级每张切四张——三个整数 (z, x, y) 编址全球 2ᶻ×2ᶻ 张瓦片</text>
 </svg>
-<p>瓦片的地面尺度随 z 收缩（赤道口径，纬度越高还要再乘 <span class="math inline">\cos\varphi</span>）：z=8 约 157 公里，z=10 约 39 公里，z=14 约 2.4 公里，z=16 约 610 米。</p>
-</section>
-<section id="从三个整数到地理范围两行公式" class="level2" data-number="2.2">
-<h2 data-number="2.2" class="anchored" data-anchor-id="从三个整数到地理范围两行公式"><span class="header-section-number">2.2</span> 从三个整数到地理范围：两行公式</h2>
-<p>坐标公式值得亲手推一遍——不是为了自己实现（后面会说明为什么交给库），而是为了看清”瓦片查询”在数学上到底是什么。记号沿用制图学惯例：<span class="math inline">\lambda</span> 为经度、<span class="math inline">\varphi</span> 为纬度，<span class="math inline">z</span> 层全球共 <span class="math inline">2^z \times 2^z</span> 张瓦片：</p>
+<section id="从瓦片编号找到查询范围" class="level2" data-number="5.1">
+<h2 data-number="5.1" class="anchored" data-anchor-id="从瓦片编号找到查询范围"><span class="header-section-number">5.1</span> 从瓦片编号找到查询范围</h2>
+<p>每放大一级，一张瓦片分成四张。第 <span class="math inline">z</span> 级的横向和纵向各有 <span class="math inline">2^z</span> 个编号。给定经度 <span class="math inline">\lambda</span> 和纬度 <span class="math inline">\varphi</span>，横向按经度等分，纵向先投影到墨卡托平面，再从北往南编号。</p>
 <p><span class="math display">
 x = \left\lfloor \frac{\lambda + 180^{\circ}}{360^{\circ}} \cdot 2^{z} \right\rfloor
 \qquad
 y = \left\lfloor \frac{1 - \ln(\tan\varphi + \sec\varphi)/\pi}{2} \cdot 2^{z} \right\rfloor
 </span></p>
-<p>两行公式各司其职，且性质不同。<strong>x 方向是经度的等分</strong>：第 <span class="math inline">z</span> 层把 360° 经度均分为 <span class="math inline">2^z</span> 份，每张瓦片的经度跨度恒为 <span class="math inline">360^{\circ}/2^{z}</span>，线性、无惊喜。<strong>y 方向不是纬度的等分</strong>：纬度先经墨卡托变换 <span class="math inline">\varphi \mapsto \ln(\tan\varphi + \sec\varphi)</span>，再对变换后的值做等分。为什么多此一举？墨卡托把高纬在图上拉长（面积放大 <span class="math inline">1/\cos^{2}\varphi</span> 倍），如果直接按纬度等比切，同一层瓦片在图上会中间窄、两头宽，行与行对不齐；先变换再等分，同层每张瓦片在图上才是同样大小的正方形。代价已经算过：地面的实际覆盖随纬度收缩——赤道 z12 瓦片覆盖 9.8 km²，北京纬度只剩 7.5 km²，80° 只剩 0.3 km²（cos²φ ≈ 1/33），同层相差悬殊。</p>
-<p>外层的 <span class="math inline">\lfloor\;\rfloor</span> 是向下取整——<strong>取整这一步就是量化</strong>：连续的经纬度被归入某张瓦片，瓦片号就是这块矩形的整数名字。北京 <span class="math inline">(39.9042, 116.4074)</span> 代入：z=14 时 <span class="math inline">x = 13489.8</span>、<span class="math inline">y = 6208.3</span>，取整即 <span class="math inline">(13489, 6208)</span>。</p>
-<p>还有一处细节是公式的隐藏前提：<span class="math inline">\ln(\tan\varphi + \sec\varphi)</span> 在 <span class="math inline">\varphi \to 90^{\circ}</span> 时发散。Web Mercator 因此在 <span class="math inline">\pm 85.0511^{\circ}</span> 处截断——这个数字不是随意选取，而是方程的解：</p>
-<p><span class="math display">
-\varphi_{\max} = \arctan(\sinh \pi) = 85.0511^{\circ}
-</span></p>
-<p>取这个截断纬度，投影后的世界恰好是一个正方形（y 方向从 <span class="math inline">\pm\pi</span> 拉满），z=0 只需一张瓦片。极地剩下的那一小条，对交通事件系统无关紧要。</p>
+<p>计算三角函数时使用弧度。投影在两极发散，因此纬度要限制在正负 <span class="math inline">\arctan(\sinh \pi)</span>，约为 85.0511°。同一层的方格在图上等大，在地面覆盖的面积却随纬度增高而减小。</p>
+<p>查询沿相反方向进行。客户端给出三个整数，PostGIS 的 <code>ST_TileEnvelope</code> 计算投影矩形，<code>ST_Transform</code> 把它转到 4326 坐标系，再用包围盒筛选瓦片内的有效事件点。</p>
 </section>
-<section id="本系统算式交给库内" class="level2" data-number="2.3">
-<h2 data-number="2.3" class="anchored" data-anchor-id="本系统算式交给库内"><span class="header-section-number">2.3</span> 本系统：算式交给库内</h2>
-<p>从三个整数到地理范围，本系统把这步全部交给库内——SQL 里 <code>ST_TileEnvelope(z, x, y)</code> 一次算出瓦片的投影矩形，应用层只传三个整数，Python 侧没有任何 Mercator 数学（正向换算只出现在测试里，用来决定请求哪张 z/x/y）。放库内还是应用侧都合法——这里选库内，一是复用权威实现（上面的 y 公式、y 轴向下翻转、±85.05° 截断，三处细节都容易写错），二是 PostGIS 已在依赖清单里，不新增实体；开销为函数级的微秒，不是决策因素。<strong>瓦片查询的全部空间语义，就是三个整数算出的一个矩形。</strong></p>
-<p>这也是瓦片天然可分片、可缓存的原因：同一个 <span class="math inline">(z, x, y)</span> 永远算出同一个矩形，矩形相同则结果相同，结果相同则 CDN 可以无限缓存。查询被空间参数化了，缓存键就是 URL 本身。</p>
-</section>
-<section id="lod缩放级别的代价守恒" class="level2" data-number="2.4">
-<h2 data-number="2.4" class="anchored" data-anchor-id="lod缩放级别的代价守恒"><span class="header-section-number">2.4</span> LOD：缩放级别的代价守恒</h2>
-<p>低层级的问题不是”要不要显示事件”，而是<strong>显示多少</strong>。z=8 视野是整座城市，把几万个事件点画上去既不可读也不可行。答案是聚合：z ≤ 12 的瓦片返回 H3 父桶的聚合计数，z ≥ 13 的瓦片才返回逐事件明细——此时单张瓦片只覆盖几公里，事件天然稀疏。</p>
-<p>这个设计有一个可以直接验证的性质：<strong>每张瓦片的要素数近似恒定</strong>。低层级瓦片大、聚合后几十个桶；高层级瓦片小、明细天然几十条。不管用户看全城还是看路口，单次查询的代价都是常数级的——LOD 因此对总数据量免疫。</p>
+<section id="先裁范围后做统计" class="level2" data-number="5.2">
+<h2 data-number="5.2" class="anchored" data-anchor-id="先裁范围后做统计"><span class="header-section-number">5.2</span> 先裁范围，后做统计</h2>
 <table class="caption-top table">
 <thead>
 <tr class="header">
-<th>瓦片层级 z</th>
-<th>赤道单瓦片尺度</th>
-<th>返回形态</th>
-<th>单瓦片要素量级</th>
+<th>缩放级别</th>
+<th>服务端处理</th>
+<th>输出</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>≤ 6（省级）</td>
-<td>≥ 625 km</td>
-<td>H3 res 4 桶聚合计数</td>
-<td>几十桶</td>
+<td>0 至 6</td>
+<td>H3 父格分辨率 4</td>
+<td>多边形</td>
 </tr>
 <tr class="even">
-<td>7–9（城市/区县）</td>
-<td>313–78 km</td>
-<td>res 6 桶聚合</td>
-<td>几十桶</td>
+<td>7 至 9</td>
+<td>父格分辨率 6</td>
+<td>多边形</td>
 </tr>
 <tr class="odd">
-<td>10–12（街区）</td>
-<td>39–9.8 km</td>
-<td>res 8 桶聚合</td>
-<td>几十桶</td>
+<td>10 至 12</td>
+<td>父格分辨率 8</td>
+<td>多边形</td>
 </tr>
 <tr class="even">
-<td>≥ 13（路口级）</td>
-<td>≤ 4.9 km</td>
-<td>逐事件明细</td>
-<td>几十条</td>
+<td>13 至 22</td>
+<td>按分数降序取最多 500 条</td>
+<td>点</td>
 </tr>
 </tbody>
 </table>
-<p>z 与 H3 分辨率的配对不是连续函数，而是三段阶梯（<code>z≤6→res 4</code>、<code>z≤9→res 6</code>、<code>z 10–12→res 8</code>）：桶的粒度始终要比瓦片小一个量级——桶太粗，一张瓦片只落进两三个桶，聚合退化成”查询范围报告”；桶太细，桶数爆炸且每桶计数寥寥，聚合失去统计意义。阶梯的依据是第 3 章的分辨率表：res 4 桶边长 26 km 对 625 km 瓦片约 24 桶宽，res 8 桶 531 m 对 39 km 瓦片约 74 桶宽——量级一致。</p>
-</section>
-<section id="本系统的位置geojson-数据源" class="level2" data-number="2.5">
-<h2 data-number="2.5" class="anchored" data-anchor-id="本系统的位置geojson-数据源"><span class="header-section-number">2.5</span> 本系统的位置：GeoJSON 数据源</h2>
-<p>本系统不渲染瓦片，只做<strong>数据源</strong>：支持瓦片协议的空间查询语义（z/x/y → 范围 → 聚合或明细），产出 <strong>GeoJSON FeatureCollection</strong>，完整 MVT 渲染归上层瓦片服务。</p>
-<p>两个分支的响应形态都按 GeoJSON 设计：</p>
-<ul>
-<li><strong>聚合分支（z ≤ 12）</strong>：每个 H3 桶是一个 Polygon Feature——服务端用 h3-py 预计算六边形边界环（<code>cell_to_boundary</code>，经纬度顶点序列），properties 携带计数与类型分布。前端（Mapbox GL / MapLibre / deck.gl）<code>source.setData()</code> 一步上屏，<strong>无须引入 h3-js 在客户端重算边界</strong>。</li>
-<li><strong>明细分支（z ≥ 13）</strong>：每个事件是一个 Point Feature，坐标即事件位置，properties 携带 score、expire_at、needs_verification 等透出字段。</li>
-</ul>
-<p>这个分工在压测中被验证为必要：低层级聚合的扫描量与活跃集成正比（z8 全城瓦片单次约 13 毫秒——库内 bitmap 扫过全部活跃行再按父桶归并），高并发下数据库 CPU 是瓶颈（200 并发时吞吐上限约 58 QPS，排队延迟与 Little’s law 精确吻合）。生产对策就是把低层级瓦片物化或交给 CDN，与在线库解耦。</p>
-<p>分工可以一句话说清：<strong>瓦片管传输，H3 桶管聚合</strong>——瓦片决定查哪块、缓存多久，H3 桶决定聚成多少个点；GeoJSON 是两者交汇处的协议。</p>
+<p>聚合查询先按父格与类型分组计数，再按父格汇总总数和各类型的数量。假设一格中有两处拥堵、一起事故，属性便是 <code>n=3</code> 和 <code>types={"JAM":2,"ACCIDENT":1}</code>。应用根据格号求边界，并将 H3 的纬经顺序转换为 GeoJSON 的经纬顺序。</p>
+<p>一只六边形可以横跨两张瓦片。两张瓦片各统计自己范围内的点，却都返回整只六边形。因此直接用后到的多边形覆盖先到的多边形，可能丢掉前一张的计数。放大到第 13 级后还要注意 500 条上限，不能用点的数量反推上一层的总数。</p>
 
 
 </section>
@@ -770,7 +728,8 @@ y = \left\lfloor \frac{1 - \ln(\tan\varphi + \sec\varphi)/\pi}{2} \cdot 2^{z} \r
           return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
       }
       // Inspect non-navigation links and adorn them if external
-     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
       for (var i=0; i<links.length; i++) {
         const link = links[i];
         if (!isInternal(link.href)) {
@@ -779,8 +738,69 @@ y = \left\lfloor \frac{1 - \ln(\tan\varphi + \sec\varphi)/\pi}{2} \cdot 2^{z} \r
           if (link.dataset.originalHref !== undefined) {
             link.href = link.dataset.originalHref;
           }
+          if (!link.classList.contains('no-external-icon')) {
+          }
         }
       }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
     function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
       const config = {
         allowHTML: true,
@@ -794,6 +814,7 @@ y = \left\lfloor \frac{1 - \ln(\tan\varphi + \sec\varphi)/\pi}{2} \cdot 2^{z} \r
         interactiveBorder: 10,
         theme: 'quarto',
         placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
       };
       if (contentFn) {
         config.content = contentFn;
@@ -956,44 +977,54 @@ y = \left\lfloor \frac{1 - \ln(\tan\varphi + \sec\varphi)/\pi}{2} \cdot 2^{z} \r
           const lineIds = lines.map((line) => {
             return targetCell + "-" + line;
           })
-          let top = null;
-          let height = null;
-          let parent = null;
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
           if (lineIds.length > 0) {
-              //compute the position of the single el (top and bottom and make a div)
-              const el = window.document.getElementById(lineIds[0]);
-              top = el.offsetTop;
-              height = el.offsetHeight;
-              parent = el.parentElement.parentElement;
-            if (lineIds.length > 1) {
-              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
-              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
-              height = bottom - top;
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
             }
-            if (top !== null && height !== null && parent !== null) {
-              // cook up a div (if necessary) and position it 
-              let div = window.document.getElementById("code-annotation-line-highlight");
-              if (div === null) {
-                div = window.document.createElement("div");
-                div.setAttribute("id", "code-annotation-line-highlight");
-                div.style.position = 'absolute';
-                parent.appendChild(div);
-              }
-              div.style.top = top - 2 + "px";
-              div.style.height = height + 4 + "px";
-              div.style.left = 0;
-              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
-              if (gutterDiv === null) {
-                gutterDiv = window.document.createElement("div");
-                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
-                gutterDiv.style.position = 'absolute';
-                const codeCell = window.document.getElementById(targetCell);
-                const gutter = codeCell.querySelector('.code-annotation-gutter');
-                gutter.appendChild(gutterDiv);
-              }
-              gutterDiv.style.top = top - 2 + "px";
-              gutterDiv.style.height = height + 4 + "px";
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
             }
+            placeBand(gutterDiv, el, lastEl);
             selectedAnnoteEl = annoteEl;
           }
         };
@@ -1092,15 +1123,18 @@ y = \left\lfloor \frac{1 - \ln(\tan\varphi + \sec\varphi)/\pi}{2} \cdot 2^{z} \r
     }
   });
   </script>
-<nav class="page-navigation">
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+<nav class="page-navigation" aria-label="Page">
   <div class="nav-page nav-page-previous">
-      <a href="./01-lifecycle.html" class="pagination-link" aria-label="事件的一生">
-        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-number">1</span>&nbsp; <span class="chapter-title">事件的一生</span></span>
+      <a href="./05-funnels.html" class="pagination-link" aria-label="这条路上，还是这条路旁">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-number">4</span>&nbsp; <span class="chapter-title">这条路上，还是这条路旁</span></span>
       </a>          
   </div>
   <div class="nav-page nav-page-next">
-      <a href="./03-h3.html" class="pagination-link" aria-label="H3：六边形如何铺满地球">
-        <span class="nav-page-text"><span class="chapter-number">3</span>&nbsp; <span class="chapter-title">H3：六边形如何铺满地球</span></span> <i class="bi bi-arrow-right-short"></i>
+      <a href="./06-index-boundary.html" class="pagination-link" aria-label="哪些条件适合写进索引">
+        <span class="nav-page-text"><span class="chapter-number">6</span>&nbsp; <span class="chapter-title">哪些条件适合写进索引</span></span> <i class="bi bi-arrow-right-short"></i>
       </a>
   </div>
 </nav>

@@ -1,82 +1,45 @@
-# Traffic Event Platform 1.0 原型
+# event-platform · 交通事件上报与核实
 
-交通事件上报与众验系统（设计文档：`~/Desktop/TrafficEventPlatform.md`）的可运行实现。
+从一条拥堵报告出发，按位置和时间合并重复上报，记录途经用户的反馈，再把仍然有效的路况交给导航和地图。
 
-**入口**：[设计之书](docs/book.html)（八章叙事版设计推理，含瓦片层级系统与 H3 原理两章）·
-[落地页](docs/index.html)（一页浓缩，浏览器直接打开；GitHub Pages 部署根页）
+[设计之书](https://dontreadthisline.github.io/event-platform/) · [数据流与事务](docs-book/04-architecture.qmd) · [路线查询](docs-book/05-funnels.qmd) · [接口契约](docs/openapi.json)
 
-技术栈：Python 3.14（uv 管理）· FastAPI · PostgreSQL 17 + PostGIS + h3-pg · psycopg3 · h3-py
+## 代码从哪里读
 
-## 架构（Clean Architecture + DDD）
+- 写入从 `api/routes/events.py` 进入 `application/report_event.py`。上报位置的一圈 H3 邻格、类型和前后十分钟共同决定候选。选择最新创建的一条，可能把不同方向的两起事件合并。
+- `domain/event.py` 保存计分和状态规则。一次合并、一次投票、一次撤回各自改变哪些字段，见[逐分钟示例](docs-book/01-lifecycle.qmd)。
+- `infrastructure/pg_repositories.py` 在同一写事务中更新业务记录和 outbox。查候选与写入之间仍可能出现并发竞争。后台扫描和消息处理由 `api/main.py` 启动。
+- 读取分为路线和瓦片。前者用路段编号和可选的 PostGIS 走廊，后者按缩放级别返回 H3 聚合区域或事件点。两者均检查状态和到期时间。
 
-```
-src/event_platform/
-├── domain/            领域层（纯 Python，零依赖）
-│   ├── event.py       Event 聚合根：状态机、TTL 续期、裁决阈值
-│   ├── verdict.py     Verdict 值对象、MergePolicy 判重策略
-│   ├── scoring.py     距离权重、球面距离（纯函数）
-│   ├── ports.py       Protocol 端口：Repository / H3 / Clock / TypeCatalog
-│   └── exceptions.py  领域异常
-├── application/       应用层（用例编排，只依赖 domain）
-│   ├── report_event.py     上报：判重查询 → 命中并入 / 新建
-│   ├── submit_verdict.py   众验：距离权重 → 聚合裁决 → 事务保存（幂等）
-│   ├── query_events.py     路线召回（segment 直连 + 可选 H3 走廊两级过滤）
-│   └── ttl_sweep.py        TTL 扫描
-├── infrastructure/    基础设施层（实现 domain 端口）
-│   ├── pg_repositories.py  PG 仓储（事务边界收敛于此）
-│   ├── h3_provider.py      h3-py 实现
-│   └── db.py               连接池、Clock 实现
-└── api/               接口层（FastAPI）
-    ├── deps.py        组合根：Protocol ↔ 实现接线
-    ├── main.py        lifespan + 后台任务（TTL 扫描 / outbox 消费）
-    └── routes/        events / verdicts 路由
-```
+目录均相对于 `src/event_platform/`。开发环境使用 Python 3.14、uv、PostgreSQL 17、PostGIS 和 h3-pg。
 
-依赖方向：api → application → domain ← infrastructure（依赖倒转）。
-测试通过注入 FixedClock / 内存对象隔离领域逻辑；集成测试连本机 PG。
+## 首次初始化
 
-## 初始化
+以下命令只用于新建的空库。确保服务器已安装扩展文件。
 
 ```bash
-# 数据库（本机 PG17，需已装 PostGIS 与 h3 扩展——见建库说明）
-psql -d postgres -c "CREATE DATABASE eventplatform;"
-psql -d postgres -c "CREATE DATABASE eventplatform_test;"
-psql -d eventplatform_test -c "CREATE EXTENSION IF NOT EXISTS postgis;"
-psql -d eventplatform -c "CREATE EXTENSION IF NOT EXISTS postgis;"
-
-# 依赖
 uv sync
-
-# DDL（幂等）
-psql -d eventplatform -f migrations/001_init.sql
-psql -d eventplatform_test -f migrations/001_init.sql
+for db in eventplatform eventplatform_test; do
+  createdb "$db" || exit 1
+  psql -v ON_ERROR_STOP=1 -d "$db" -c 'CREATE EXTENSION postgis' -c 'CREATE EXTENSION h3' -f migrations/001_init.sql || exit 1
+done
+uv run uvicorn event_platform.api.main:app --port 8300
 ```
 
-> 注：判重与召回的 H3 计算在应用侧（h3-py），SQL 按 bigint 列过滤；
-> 瓦片聚合分支的 `h3_cell_to_parent` 在库内执行，需要目标库启用 h3 扩展
-> （`CREATE EXTENSION h3`，本机已就绪）。
+用 `EVT_DATABASE_URL` 指定连接地址。接口文档位于 `http://localhost:8300/docs`。
 
-## 运行
+## 用三次请求核对结果
 
 ```bash
-uv run uvicorn event_platform.api.main:app --port 8300
-# 文档：http://localhost:8300/docs
+base=http://127.0.0.1:8300
+response=$(curl -fsS "$base/v1/events" -H 'Content-Type: application/json' \
+  -d '{"type_code":"JAM","lng":116.457,"lat":39.908,"uid":100,"road_segment_id":"east-17"}')
+id=$(printf '%s' "$response" | python3 -c 'import json,sys;print(json.load(sys.stdin)["event_id"])')
+curl -fsS "$base/v1/events/$id/verdicts" -H 'Content-Type: application/json' \
+  -d '{"uid":200,"verdict":"CONFIRM","lng":116.457,"lat":39.908}'
+curl -fsS "$base/v1/route/events" -H 'Content-Type: application/json' \
+  -d '{"segment_ids":["east-17"],"route":[[116.44,39.90],[116.48,39.91]],"corridor_m":600}'
 ```
-
-## 接口（对齐设计文档第 3 章）
-
-| 方法 | 路径 | 用途 |
-| ---- | ---- | ---- |
-| POST | `/v1/events` | 上报（判重合并：H3 k-ring + 类型 + 时间窗） |
-| GET | `/v1/events/{id}` | 事件详情 |
-| POST | `/v1/events/{id}/verdicts` | 众验提交（CONFIRM 续期 / DENY 阈值关闭，幂等） |
-| POST | `/v1/events/{id}/withdraw` | 上报者撤回 |
-| POST | `/v1/route/events` | 路线召回：主形态 segment 直连；可选周边走廊（corridor_m > 0 且提供几何，可降级）。响应为 GeoJSON Point FeatureCollection |
-| GET | `/v1/tiles/{z}/{x}/{y}` | 瓦片协议查询：z ≤ 12 返回 H3 桶聚合（Polygon 六边形边界 + 计数）、z ≥ 13 返回事件明细（Point）——GeoJSON FeatureCollection，供上层瓦片服务叠加渲染 |
-
-与文档的已知差异：路线召回因 polyline 载荷长度由 GET 调整为 POST；
-TTL 扫描与 outbox 消费以后台任务替代 pg_cron / PGMQ Worker（生产环境替换）；
-TTL 扫描为内部定时任务，不提供 HTTP 端点。
 
 ## 测试
 
@@ -85,30 +48,4 @@ uv run pytest              # 领域单测 + API 集成（连 eventplatform_test�
 uv run pyright             # 严格类型检查
 ```
 
-## 接口契约
-
-`docs/openapi.json` 是本服务的正式 OpenAPI 3.1 契约（代码生成、随仓库版本化）。
-接口变更后重新导出并提交：
-
-```bash
-uv run python -m event_platform.api.export_openapi
-```
-
-消费方（上层瓦片服务等）可基于该契约生成客户端（openapi-generator / openapi-typescript）；
-配合 openapi-diff 可在 CI 中检测破坏性变更。
-
-## 示例
-
-```bash
-# 上报一起事故
-curl -s localhost:8300/v1/events -H 'content-type: application/json' \
-  -d '{"type_code":"ACCIDENT","lng":116.457,"lat":39.908,"uid":100}'
-
-# 附近用户确认（透出即众验）
-curl -s localhost:8300/v1/events/1/verdicts -H 'content-type: application/json' \
-  -d '{"uid":200,"verdict":"CONFIRM","lng":116.457,"lat":39.908}'
-
-# 路线走廊召回
-curl -s localhost:8300/v1/route/events -H 'content-type: application/json' \
-  -d '{"route":[[116.44,39.90],[116.48,39.91]],"corridor_m":600}'
-```
+接口发生变化后用 `uv run python -m event_platform.api.export_openapi` 更新契约。书稿位于 docs-book，执行 `./scripts/publish-docs.sh` 生成 Pages 使用的 docs 目录。

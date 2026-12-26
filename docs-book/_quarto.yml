@@ -5,16 +5,16 @@ project:
 
 book:
   title: "事件的上报与消亡"
-  subtitle: "Traffic Event Platform — 交通事件上报与众验系统的设计推理"
-  description: "基于 PostgreSQL 的交通事件上报与众验系统设计之书：事件即数据、空间问题变成集合问题、透出即众验。数据来自真实 OSM 路网，结论经过压测检验。"
+  subtitle: "交通事件从第一条报告到最后一次确认"
+  description: "两位司机在同一个路口报了拥堵。为什么地图只出现一个标记？半小时后，没人再经过那里，标记又该怎样消失？从一条上报记录看空间判重、投票和过期处理如何配合。"
   page-navigation: true
   chapters:
     - index.qmd
-    - 01-lifecycle.qmd
-    - 02-tiles.qmd
-    - 03-h3.qmd
     - 04-architecture.qmd
+    - 01-lifecycle.qmd
+    - 03-h3.qmd
     - 05-funnels.qmd
+    - 02-tiles.qmd
     - 06-index-boundary.qmd
     - 07-benchmark.qmd
     - 08-api.qmd

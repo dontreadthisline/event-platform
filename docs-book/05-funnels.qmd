@@ -1,72 +1,22 @@
-# 先集合，后几何 {#sec-funnels}
+# 这条路上，还是这条路旁 {#sec-funnels}
 
-::: {.callout-important title="本章问题"}
-判重、路线走廊、瓦片聚合——三类查询形状各异，为什么共享同一个模式？漏斗的层数由什么决定？"并发下变慢"的账该记在谁头上？
-:::
+一条高架和一条地面辅路在平面上可能只差十米。司机走高架时，辅路上的施工值得提醒，但不应被标成高架封路。路线查询因此保留两个独立的判断，最后用 `on_route` 区分它们。
 
-三类查询走同一条路径：**先集合，后几何**。
+## 先按路段编号匹配
 
-```
-全表 30 万行 ── btree：cell IN (80 个整数) ──► 几十行候选 ── GIST：ST_DWithin ──► 命中
-                  （微秒级，与总量无关）              （毫秒级，球面距离精算）
-```
+输入至少一个字符串路段编号。数据库在仍然有效的活跃事件中查询 `road_segment_id = ANY(segment_ids)`，按分数从高到低取最多 200 条。命中结果直接标为路线上。它依赖上报和路线规划使用同一套编号，查询本身不再推断行驶方向。
 
-## 粗筛：根本不做几何
+## 再检查路线周围
 
-```{=html}
-<svg viewBox="0 0 700 190" style="display:block;max-width:660px;margin:10px auto 6px;" role="img" aria-label="两级过滤漏斗">
-  <defs><marker id="ar4" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#0e6b5c"/></marker></defs>
-  <polygon points="30,30 200,30 172,158 58,158" fill="#eef4f2" stroke="#0e6b5c" stroke-width="1.4"/>
-  <polygon points="240,58 350,58 336,130 254,130" fill="#f5f4ef" stroke="#0e6b5c" stroke-width="1.4"/>
-  <polygon points="390,80 470,80 470,108 390,108" fill="#0e6b5c"/>
-  <g font-family="ui-monospace,Menlo,monospace" font-size="11" fill="#1c2b2d" text-anchor="middle">
-    <text x="115" y="70">全表 30 万行</text>
-    <text x="115" y="88" font-size="9.5" fill="#5f7072">含 20 万终态死行</text>
-    <text x="295" y="88">几十行候选</text>
-    <text x="430" y="99" fill="#fff">命中</text>
-  </g>
-  <path d="M212 95 H 232" stroke="#0e6b5c" stroke-width="1.4" marker-end="url(#ar4)" fill="none"/>
-  <path d="M362 95 H 382" stroke="#0e6b5c" stroke-width="1.4" marker-end="url(#ar4)" fill="none"/>
-  <g font-size="11" fill="#5f7072" font-family="'Kaiti SC','STKaiti',KaiTi,serif">
-    <text x="222" y="82">btree</text><text x="372" y="82">GIST</text>
-  </g>
-  <g font-family="ui-monospace,Menlo,monospace" font-size="9.5" fill="#5f7072" text-anchor="middle">
-    <text x="115" y="180">cell IN (80 个整数) · 微秒级</text>
-    <text x="295" y="180">ST_DWithin 球面距离 · 毫秒级</text>
-    <text x="430" y="180">米级精确</text>
-  </g>
-  <text x="560" y="70" font-size="11" fill="#c2410c" font-family="'Kaiti SC','STKaiti',KaiTi,serif">粗筛不做几何</text>
-  <text x="560" y="88" font-size="11" fill="#c2410c" font-family="'Kaiti SC','STKaiti',KaiTi,serif">形状在集合范式</text>
-  <text x="560" y="106" font-size="11" fill="#c2410c" font-family="'Kaiti SC','STKaiti',KaiTi,serif">下不存在</text>
-</svg>
-```
+只有请求同时给出正的走廊宽度和至少两个路线坐标时，才执行以下步骤。
 
-粗筛便宜，因为它根本不做几何运算。每行事件存着写入时算好的 `h3_res9`，查询是"这个整数在不在集合里"——和 `WHERE id IN (...)` 同一种运算。路线走廊的 80 个整数不是随手举例，可以算出来：十公里折线按 250 米间隔离散成约 41 个采样点，每个点取 res 9 与 res 8 两档格子、各膨胀 k-ring=1（七格），两档并集去重后约 80 个整数。**集合的规模由路线长度与格子粒度共同决定，与表里有多少数据无关**——这正是"对总量免疫"的来源。
+1. 对每段长度 $L$ 超过 250 米的折线，用 $\lfloor L/250\rfloor+1$ 个小段均分。比如 610 米分成三段，中间补两个点。
+2. 对每个采样点分别计算分辨率 9 和 8 的 H3 一圈邻域，各层独立取并集。事件只需在其中一层命中。
+3. 用原始路线构造地理折线。PostGIS 以米为单位执行 `ST_DWithin`，留下距离不超过走廊宽度的候选，按距离取最近的 200 条。
+4. 去掉已被路段编号命中的事件。剩余结果标为周边事件。
 
-粗筛对形状的态度是"形状不存在"。路线离散化后的格子拼成长条、L 形还是环形，查询形态不变：整数集合的并天然幂等，一个事件只会被 WHERE 谓词评估一次。邻格扩展（k-ring=1）吸收格子边界效应：事件压着格子的西北角、路线只擦过东南角时，两个格子不同但相邻——扩展后进入同一个集合。
+这里有一个不对称性。几何检查可以排除粗筛留下的远点，却不能找回粗筛丢掉的近点。接口允许传入 5,000 米，格子仍只向外扩展一圈。请求大范围时，不能假定会返回整个走廊内的全部事件。
 
-## 精筛：在几十行上做米级几何
+## 将两份结果放在一起
 
-粗筛有粒度误差：格角上的事件在集合里，但可能离路线八百米。`ST_DWithin` 在漏斗末端的几十行上做米级球面距离判断（geography 类型，大地测量口径），便宜且精确。对点类型的事件，bbox 相交即精确命中，一步到位。
-
-## 层数由查询形状决定
-
-为什么瓦片不需要 btree 粗筛？因为点查询的矩形选择性极好，GIST 一步到位。为什么路线需要？因为十公里折线的外接矩形覆盖几十平方公里，GIST 粗定位退化——必须先用整数集合把候选缩下来。**漏斗的层数由查询形状决定，不是越多越好**。
-
-| 查询 | 粗筛 | 精筛 | 层数 |
-| ---- | ---- | ---- | ---- |
-| 瓦片 | — | GIST `&&` bbox | 一层 |
-| 判重 | btree cell IN（含 k-ring） | 时间窗 + 类型过滤 | 一层半 |
-| 路线走廊 | btree cell IN + 邻格 | GIST `ST_DWithin` 线距离 | 两层 |
-
-## 排队论：长尾延迟的账
-
-单查询空载 13 毫秒的瓦片聚合，在 200 并发下吞吐上限 58 QPS，排队延迟约 3.4 秒。这组数字之间不是猜出来的关联，是 Little's law 的直接推论：
-
-$$
-W = \frac{L}{\lambda}
-$$
-
-三个量：$L$ 是系统内平均滞留的请求数（并发 200，系统饱和时全部滞留），$\lambda$ 是到达率（吞吐 58 QPS），$W$ 是单个请求的平均逗留时间。代入：$W = 200 / 58 \approx 3.4$ 秒。**适用前提要说清**：系统已饱和（到达率被压到吞吐上限）、排队是主要滞留、观察窗口足够长。三者在本压测里都成立——客户端并发恒定 200、服务端 CPU 已打满、测量 45 秒。
-
-这笔账改变的是归因：多数"慢"是排队，不是查询慢。吞吐的天花板在压测里被定位得很清楚——轻查询受应用层单进程串行化限制（4 worker 后吞吐 +22%），重 SQL 受数据库 CPU 约束（加 worker 无效，需缓存或物化）。两类瓶颈的解药完全不同，先诊断再下药。
+先排路线上的事件，再排周边事件。每组内优先放分数至少为 1 的事件，随后按分数降序、距离升序排列。假设 A 在路线内、得分 0.5，B 在路线旁、得分 3，A 仍排在 B 前面。若 C 同时被两种方式找到，只保留带路线标记的那条。

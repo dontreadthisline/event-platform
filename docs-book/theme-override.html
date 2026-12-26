@@ -39,6 +39,59 @@ h1, h1.title, h2, h2.title, .sidebar-title, #quarto-sidebar .sidebar-title {
 }
 main.content h1 { letter-spacing: 1.5px; }
 
+/* 展开侧栏时给抽屉把手留出空隙，翻页链接与正文对齐。 */
+@media (min-width: 992px) {
+  body:not(.gen-reading) #quarto-content > main.content,
+  body:not(.gen-reading) #quarto-content > .page-navigation {
+    box-sizing: border-box;
+    padding-inline: 24px;
+  }
+}
+main.content :not(pre) > code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+main.content table.table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* 分层图按正文排版，窄屏上让说明自然折行。 */
+.evt-layers dl > div {
+  display: grid;
+  grid-template-columns: 8em 1fr;
+  align-items: center;
+  padding: .65em 1em;
+  border-top: 1px solid var(--ia-border);
+  font-size: .93em;
+}
+.evt-layers dl > div:nth-child(odd) { background: #eef4f2; }
+.evt-layers dt { color: var(--ia-accent-deep); }
+.evt-layers dd { margin: 0; overflow-wrap: anywhere; }
+.evt-layers figcaption { color: #526365; }
+@media (max-width: 600px) {
+  .evt-layers dl > div { grid-template-columns: 1fr; }
+}
+
+/* 接口表在窄屏下逐条展示，让每条路径和响应字段留在同一屏。 */
+.evt-api td { overflow-wrap: anywhere; }
+@media (max-width: 700px), (min-width: 992px) and (max-width: 1199px) {
+  .evt-api thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .evt-api tbody, .evt-api tr, .evt-api td { display: block; }
+  .evt-api tr { padding-block: .6em; border-bottom: 1px solid var(--ia-border); }
+  .evt-api table.table td { padding: .1em .35em; border: 0; }
+  .evt-api td:first-child { font-weight: 600; color: var(--ia-accent-deep); }
+  .evt-api td:nth-child(2)::before { content: "必填　"; color: #526365; }
+  .evt-api td:nth-child(3)::before { content: "响应　"; color: #526365; }
+}
+
 /* ---- 链接与强调跟随墨绿 ---- */
 main.content a, .quarto-title-breadcrumbs a {
   color: var(--ia-accent);

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-Hans" xml:lang="zh-Hans"><head>
 
 <meta charset="utf-8">
 <meta name="generator" content="quarto-1.11.10">
@@ -63,17 +63,17 @@ ul.task-list li input[type="checkbox"] {
   ],
   "show-item-context": false,
   "language": {
-    "search-no-results-text": "No results",
-    "search-matching-documents-text": "matching documents",
-    "search-copy-link-title": "Copy link to search",
-    "search-hide-matches-text": "Hide additional matches",
-    "search-more-match-text": "more match in this document",
-    "search-more-matches-text": "more matches in this document",
-    "search-clear-button-title": "Clear",
+    "search-no-results-text": "没有结果",
+    "search-matching-documents-text": "匹配的文档",
+    "search-copy-link-title": "复制搜索链接",
+    "search-hide-matches-text": "隐藏其它匹配结果",
+    "search-more-match-text": "更多匹配结果",
+    "search-more-matches-text": "更多匹配结果",
+    "search-clear-button-title": "清除",
     "search-text-placeholder": "",
-    "search-detached-cancel-button-title": "Cancel",
-    "search-submit-button-title": "Submit",
-    "search-label": "Search"
+    "search-detached-cancel-button-title": "取消",
+    "search-submit-button-title": "提交",
+    "search-label": "搜索"
   }
 }</script>
 <!-- 侧栏收起（阅读模式）注入：抽屉把手式切换
@@ -362,6 +362,59 @@ h1, h1.title, h2, h2.title, .sidebar-title, #quarto-sidebar .sidebar-title {
 }
 main.content h1 { letter-spacing: 1.5px; }
 
+/* 展开侧栏时给抽屉把手留出空隙，翻页链接与正文对齐。 */
+@media (min-width: 992px) {
+  body:not(.gen-reading) #quarto-content > main.content,
+  body:not(.gen-reading) #quarto-content > .page-navigation {
+    box-sizing: border-box;
+    padding-inline: 24px;
+  }
+}
+main.content :not(pre) > code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+main.content table.table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* 分层图按正文排版，窄屏上让说明自然折行。 */
+.evt-layers dl > div {
+  display: grid;
+  grid-template-columns: 8em 1fr;
+  align-items: center;
+  padding: .65em 1em;
+  border-top: 1px solid var(--ia-border);
+  font-size: .93em;
+}
+.evt-layers dl > div:nth-child(odd) { background: #eef4f2; }
+.evt-layers dt { color: var(--ia-accent-deep); }
+.evt-layers dd { margin: 0; overflow-wrap: anywhere; }
+.evt-layers figcaption { color: #526365; }
+@media (max-width: 600px) {
+  .evt-layers dl > div { grid-template-columns: 1fr; }
+}
+
+/* 接口表在窄屏下逐条展示，让每条路径和响应字段留在同一屏。 */
+.evt-api td { overflow-wrap: anywhere; }
+@media (max-width: 700px), (min-width: 992px) and (max-width: 1199px) {
+  .evt-api thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .evt-api tbody, .evt-api tr, .evt-api td { display: block; }
+  .evt-api tr { padding-block: .6em; border-bottom: 1px solid var(--ia-border); }
+  .evt-api table.table td { padding: .1em .35em; border: 0; }
+  .evt-api td:first-child { font-weight: 600; color: var(--ia-accent-deep); }
+  .evt-api td:nth-child(2)::before { content: "必填　"; color: #526365; }
+  .evt-api td:nth-child(3)::before { content: "响应　"; color: #526365; }
+}
+
 /* ---- 链接与强调跟随墨绿 ---- */
 main.content a, .quarto-title-breadcrumbs a {
   color: var(--ia-accent);
@@ -412,19 +465,19 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 
 </head>
 
-<body class="nav-sidebar floating quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+<body class="nav-sidebar floating quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">跳至主要内容</a>
 
 <div id="quarto-search-results"></div>
   <header id="quarto-header" class="headroom fixed-top">
-  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+  <nav class="quarto-secondary-nav" aria-label="工具栏">
     <div class="container-fluid d-flex">
-      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="展开或折叠侧边栏导航" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./book.html">路口那条提醒去哪了？</a></li></ol></nav>
+        <nav class="quarto-page-breadcrumbs" aria-label="路径"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./book.html">路口那条提醒去哪了？</a></li></ol></nav>
         <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
-      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+      <button type="button" class="btn quarto-search-button" aria-label="搜索" onclick="window.quartoOpenSearch();">
         <i class="bi bi-search"></i>
       </button>
     </div>
@@ -433,7 +486,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <!-- content -->
 <div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
 <!-- sidebar -->
-  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="Site">
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="网站">
     <div class="pt-lg-2 mt-2 text-left sidebar-header">
     <div class="sidebar-title mb-0 py-0">
       <a href="./book.html">事件的上报与消亡</a> 
@@ -441,7 +494,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
       </div>
         <div class="mt-2 flex-shrink-0 align-items-center">
         <div class="sidebar-search">
-        <div id="quarto-search" class="" title="Search"></div>
+        <div id="quarto-search" class="" title="搜索"></div>
         </div>
         </div>
     <div class="sidebar-menu-container"> 
@@ -507,7 +560,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <!-- margin-sidebar -->
     <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
         <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
-    <h2 id="toc-title">Table of contents</h2>
+    <h2 id="toc-title">目录</h2>
    
   <ul>
   <li><a href="#sec-about" id="toc-sec-about" class="nav-link active" data-scroll-target="#sec-about">路口那条提醒去哪了？</a>
@@ -551,8 +604,9 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <p>这里有三种容易混淆的记录。<strong>上报</strong>记下某人看到的情况。<strong>事件</strong>代表系统当前对这处路况的判断。<strong>众验</strong>记录其他人经过时的确认或否认。两次上报可以并入同一事件，而一次否认既不会抹掉原报告，也未必让标记立刻消失。</p>
 <section id="沿着一条记录读" class="level2">
 <h2 class="anchored" data-anchor-id="沿着一条记录读">沿着一条记录读</h2>
-<p>先看<a href="./04-architecture.html">一次上报怎样落库</a>，再用一张<a href="./01-lifecycle.html">逐分钟变化的表</a>推演分数、有效期和状态。接下来把同一条记录交给三种空间查询。判重需要知道哪些格子相邻，导航需要辨别事件在路线之上还是旁边，地图缩小时则要把许多点合在一起。</p>
-<p>最后两章分别给出负载实验和一组可直接发送的请求。阅读压测数字前，先看<a href="./06-index-boundary.html">索引能筛掉哪些行</a>，尤其留意日期筛选与状态筛选之间的空隙。</p>
+<p>先看<a href="./04-architecture.html">一次上报怎样落库</a>，再用一张<a href="./01-lifecycle.html">逐分钟变化的表</a>推演分数、有效期和状态。假如只有前两次上报，第二次合并会让拥堵提示保留到 08:34。若 08:09 又有人确认，过期时间就推到 08:39。撤回、否认和自然到期各有不同的条件。</p>
+<p>同一条记录在三个地方用到坐标。<a href="./03-h3.html">判重</a>要找出格线另一侧的报告，<a href="./05-funnels.html">导航</a>要分辨事件在路上还是路旁，<a href="./02-tiles.html">瓦片</a>要把同一区域里的许多点合在一起。三处都用了 H3，只有导航的周边查询会进一步测量点到路线的距离。</p>
+<p>读<a href="./07-benchmark.html">负载实验</a>之前，可以先看<a href="./06-index-boundary.html">索引能筛掉哪些行</a>，再比较单次查询与并发请求的耗时。手边有空数据库的读者，也可以直接从<a href="./08-api.html">三次请求</a>开始，拿着返回的事件编号和分数回来看第二章。</p>
 
 
 </section>
@@ -584,12 +638,12 @@ code span.kw { color: var(--ia-accent-deep) !important; }
       // flash "checked"
       button.classList.add('code-copy-button-checked');
       var currentTitle = button.getAttribute("title");
-      button.setAttribute("title", "Copied!");
+      button.setAttribute("title", "已复制");
       let tooltip;
       if (window.bootstrap) {
         button.setAttribute("data-bs-toggle", "tooltip");
         button.setAttribute("data-bs-placement", "left");
-        button.setAttribute("data-bs-title", "Copied!");
+        button.setAttribute("data-bs-title", "已复制");
         tooltip = new bootstrap.Tooltip(button, 
           { trigger: "manual", 
             customClass: "code-copy-button-tooltip",
@@ -1033,9 +1087,9 @@ code span.kw { color: var(--ia-accent-deep) !important; }
   });
   </script>
   <script type="application/javascript">
-  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  window.quartoScrollableRegionsLabels = {"code":"可滚动的代码","output":"可滚动的输出"};
   </script>
-<nav class="page-navigation" aria-label="Page">
+<nav class="page-navigation" aria-label="页面">
   <div class="nav-page nav-page-previous">
   </div>
   <div class="nav-page nav-page-next">

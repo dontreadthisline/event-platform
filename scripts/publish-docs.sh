@@ -4,6 +4,7 @@
 #   1. 章节页/书首页内部的 ./index.html 链接 → ./book.html（根部署下 index.html 是落地页）
 #   2. 侧栏书名 href="./" → ./book.html
 #   3. back-to-landing 注入脚本的 ../landing.html → index.html（根部署下落地页在根）
+#   4. 同步搜索索引中的序言路径，并校验搜索落点
 # 用法: ./scripts/publish-docs.sh   （先 render 再同步；只同步不同步则跳过 render 不支持）
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -20,8 +21,8 @@ cd ..
 
 # ---- 产物验证 ---------------------------------------------------------------
 pages=$({ ls docs-book/book/*.html 2>/dev/null || true; } | wc -l | tr -d ' ')
-if [ "$pages" -lt 8 ]; then
-  echo "错误: 预期至少 8 个页面，实际 $pages" >&2
+if [ "$pages" -lt 9 ]; then
+  echo "错误: 预期序言和至少 8 章，实际 $pages 页" >&2
   exit 1
 fi
 echo "页面数: $pages ✓"
@@ -33,16 +34,19 @@ if [ "$cdn" -ne 0 ]; then
 fi
 echo "零外网 CDN 引用 ✓"
 
-if [ ! -f docs-book/book/resources/libs/katex/katex.min.js ]; then
-  echo "警告: 未发现随书 katex（数学公式将无法离线渲染）" >&2
-fi
+for asset in katex.min.js katex.min.css LICENSE.txt fonts/OFL.txt; do
+  if [ ! -s "docs-book/book/resources/libs/katex/$asset" ]; then
+    echo "错误: 随书 KaTeX 缺少 $asset" >&2
+    exit 1
+  fi
+done
 
 # ---- 同步到 docs/（GitHub Pages 根部署目录）--------------------------------
 # 注意: docs/openapi.json 是版本化的 OpenAPI 契约（export_openapi.py 导出），
 # 与书页共存于 docs/，选择性清理时必须保留
 rm -rf docs/0*.html docs/book.html docs/index.html docs/search.json docs/site_libs docs/resources
 mkdir -p docs
-cp docs-book/book/0*.html docs-book/book/index.html docs-book/book/search.json docs/ 2>/dev/null || true
+cp docs-book/book/0*.html docs-book/book/index.html docs-book/book/search.json docs/
 mv docs/index.html docs/book.html
 cp -R docs-book/book/site_libs docs-book/book/resources docs/
 cp docs-book/landing.html docs/index.html
@@ -52,11 +56,14 @@ fi
 
 # ---- 根部署后处理 -----------------------------------------------------------
 python3 - <<'PY'
-import glob, re
+import glob, json
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 for path in glob.glob('docs/*.html'):
     if path.endswith('index.html'):
-        continue  # 落地页自带三模式链接脚本，不处理
+        continue  # 保留落地页自身的导航
     s = open(path).read()
     orig = s
     # 书首页链接: 侧栏"关于这本书" / 分页 prev / <link rel=prev> / 侧栏书名
@@ -67,6 +74,41 @@ for path in glob.glob('docs/*.html'):
     if s != orig:
         open(path, 'w').write(s)
         print(f"post-processed: {path}")
+
+class Anchors(HTMLParser):
+    def __init__(self, page):
+        super().__init__()
+        self.ids = set()
+        self.feed(page.read_text(encoding="utf-8"))
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        if anchor := dict(attrs).get("id"):
+            self.ids.add(anchor)
+
+
+root = Path("docs")
+anchors = {p.name: Anchors(p).ids for p in root.glob("*.html") if p.name != "index.html"}
+index = root / "search.json"
+items = json.loads(index.read_text(encoding="utf-8"))
+indexed = set()
+for item in items:
+    for field in ("href", "objectID"):
+        url = urlsplit(item[field])
+        page = url.path.removeprefix("./")
+        if page == "index.html":
+            page = "book.html"
+            item[field] = url._replace(path=page).geturl()
+        if url.scheme or url.netloc or page not in anchors or (
+            url.fragment and unquote(url.fragment) not in anchors[page]
+        ):
+            raise SystemExit(f"搜索目标无效: {field}={item[field]}")
+        if field == "href":
+            indexed.add(page)
+if missing := anchors.keys() - indexed:
+    raise SystemExit(f"缺少搜索记录: {sorted(missing)}")
+index.write_text(json.dumps(items, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+print(f"搜索目标校验通过: {len(items)} 条，{len(indexed)} 页")
 PY
 
 # ---- 链接完整性检查 ---------------------------------------------------------

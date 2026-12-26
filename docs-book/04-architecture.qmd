@@ -2,38 +2,17 @@
 
 一条拥堵报告进入服务后，至少要回答三个问题。它属于哪个事件？这次上报以后能否追查？事件改变后，谁会知道？这三个问题分别落在事件主表、上报明细和待处理消息表里。
 
-
 ```{=html}
-<svg viewBox="0 0 700 330" style="display:block;max-width:660px;margin:10px auto 6px;" role="img" aria-label="系统分层与依赖方向">
-  <defs><marker id="ar7" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#c2410c"/></marker></defs>
-  <g stroke="#0e6b5c" stroke-width="1.5">
-    <rect x="120" y="20" width="460" height="46" fill="#eef4f2" rx="4"/>
-    <rect x="120" y="76" width="460" height="46" fill="#f5f4ef" rx="4"/>
-    <rect x="120" y="132" width="460" height="46" fill="#faf9f6" rx="4"/>
-    <rect x="120" y="188" width="460" height="46" fill="#f5f4ef" rx="4"/>
-    <rect x="120" y="244" width="460" height="46" fill="#eef4f2" rx="4"/>
-  </g>
-  <g font-size="12.5" fill="#1c2b2d" text-anchor="middle" font-family="'Kaiti SC','STKaiti',KaiTi,serif">
-    <text x="175" y="49">接口层</text><text x="175" y="105">应用层</text><text x="175" y="161">领域层</text>
-    <text x="175" y="217">基础设施层</text><text x="175" y="273">PostgreSQL</text>
-  </g>
-  <g font-size="9.5" fill="#5f7072" text-anchor="middle" font-family="ui-monospace,Menlo,monospace">
-    <text x="400" y="43">FastAPI 路由 · pydantic 模型 · 异常映射</text>
-    <text x="400" y="56">OpenAPI 契约</text>
-    <text x="400" y="99">用例编排：上报判重 · 众验裁决 · 召回 · TTL</text>
-    <text x="400" y="112">不含 SQL，不含 HTTP</text>
-    <text x="400" y="155">聚合根 · 状态机 · 计分 —— 纯 Python 零依赖</text>
-    <text x="400" y="168">Protocol 端口：Repository / H3 / Clock</text>
-    <text x="400" y="211">PG 仓储 · h3-py · 连接池 · 后台任务</text>
-    <text x="400" y="224">实现领域端口（依赖倒转的落点）</text>
-    <text x="400" y="267">evt schema · 五张表 · ACTIVE 部分索引</text>
-    <text x="400" y="280">PostGIS + H3 扩展</text>
-  </g>
-  <path d="M596 211 C 660 211 660 155 596 155" stroke="#c2410c" stroke-width="1.6" fill="none" marker-end="url(#ar7)"/>
-  <text x="648" y="188" font-size="11" fill="#c2410c" font-family="'Kaiti SC','STKaiti',KaiTi,serif" text-anchor="middle">实现端口</text>
-  <path d="M596 288 C 668 288 668 211 596 211" stroke="#9aa8a9" stroke-width="1.2" stroke-dasharray="3 3" fill="none"/>
-  <text x="350" y="320" font-size="11.5" fill="#5f7072" text-anchor="middle" font-family="'Kaiti SC','STKaiti',KaiTi,serif">调用自上而下，依赖一律向内——基础设施实现领域端口，而不是领域调用设施</text>
-</svg>
+<figure class="evt-layers" aria-label="从接口到存储的五层分工">
+  <dl>
+    <div><dt>接口层</dt><dd>FastAPI 接收请求，Pydantic 校验字段。路由把领域异常映射成 HTTP 状态码。</dd></div>
+    <div><dt>应用层</dt><dd>上报用例读取有效期、查找候选，再决定新建事件或合并上报。</dd></div>
+    <div><dt>领域层</dt><dd>Event 计算分数、续期并判断状态。Protocol 定义仓储、格号计算和时钟接口。</dd></div>
+    <div><dt>基础设施层</dt><dd>H3PyProvider 算格号，PgEventRepository 用连接池执行查询和写事务。</dd></div>
+    <div><dt>PostgreSQL</dt><dd>evt 模式下的五张表保存事件和变更记录。PostGIS 和 h3 扩展处理空间查询。</dd></div>
+  </dl>
+  <figcaption>上报用例通过 EventRepository 读写事件，启动时接入 PostgreSQL 仓储。</figcaption>
+</figure>
 ```
 
 ## 从 HTTP 到数据库
@@ -47,7 +26,7 @@
 3. 若查到候选，`domain/event.py` 的 `merge_report` 增加上报次数和分数，重新计算过期时间。若未查到，用观察时间与类型的有效期创建事件。
 4. `infrastructure/pg_repositories.py` 在一次数据库事务中写入或更新主表，追加上报明细和待处理消息。调用方拿到事件编号和是否合并的标记。
 
-将时钟作为参数传给用例，测试就能让时间从 08:00 直接跳到 08:30。判定过期的逻辑无需等待半小时，也不依赖 HTTP 服务。
+这里的仓储、时钟和格号计算器由 `api/deps.py` 传给用例，接口定义在 `domain/ports.py`。把时钟换成测试对象，就能让时间从 08:00 跳到 08:30，直接检查事件是否过期。领域层只用 Python 标准库。瓦片的多边形边界则由应用层 `query_tiles.py` 直接调用 h3-py 生成，单测这部分需要相应的库。
 
 ## 五张表各自保留什么
 
@@ -59,9 +38,11 @@
 | event_verdict | 某个用户对某个事件的一次判断 | 可以约束一人一票并保留当时的权重 |
 | outbox | 一次尚待处理或已处理的变化 | 业务事务提交后再处理通知 |
 
+以编号 42 为例，第一位司机上报时插入 `event.id=42`，写一条指向 42 的 `NEW` 明细和一条 `CREATED` 消息。第二位司机上报并命中 42 时，只更新原行，另写 `MERGED` 明细与消息。现在有一条事件、两条上报、两条消息，还没有投票。若想知道位置和路段以谁为准，查看 `save_merge` 的更新列便能发现，第二次上报只改次数、分数、过期时间和最近核实时间。
+
 ## 同一次提交能保证什么
 
-新建事件时，如果写入上报明细失败，已经插入的主表记录也会回滚。消息随业务数据一起提交，避免主表已经变了却根本没有留下待处理记录。后台默认每两秒取一批，标记处理时间。原型没有外部消息队列，也没有向每位订阅者可靠送达的保证。
+新建事件时，如果写入上报明细失败，已经插入的主表记录也会回滚。消息随业务数据一起提交，避免主表已经变了却根本没有留下待处理记录。后台的 `drain_outbox` 按编号选出最多 100 条未处理消息，写入 `processed_at`，提交后逐条记日志。每轮结束默认等两秒。如果进程在提交后、写日志前退出，下一轮不会重取这批消息。这个时间戳只能证明数据库做了标记，无法证明外部订阅者收到了通知。
 
 **先查候选，再写入事件**跨越了两个数据库操作。两位司机同时到达时，两次查询都可能看到空集，随后各自插入一行。另一种情况是两个用户同时读取同一事件，分别计算新分数，后提交的更新覆盖前一次计算。唯一键能拦住同一用户重复投票，解决不了不同用户的并发更新。
 

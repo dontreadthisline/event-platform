@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-Hans" xml:lang="zh-Hans"><head>
 
 <meta charset="utf-8">
 <meta name="generator" content="quarto-1.11.10">
@@ -64,17 +64,17 @@ ul.task-list li input[type="checkbox"] {
   ],
   "show-item-context": false,
   "language": {
-    "search-no-results-text": "No results",
-    "search-matching-documents-text": "matching documents",
-    "search-copy-link-title": "Copy link to search",
-    "search-hide-matches-text": "Hide additional matches",
-    "search-more-match-text": "more match in this document",
-    "search-more-matches-text": "more matches in this document",
-    "search-clear-button-title": "Clear",
+    "search-no-results-text": "没有结果",
+    "search-matching-documents-text": "匹配的文档",
+    "search-copy-link-title": "复制搜索链接",
+    "search-hide-matches-text": "隐藏其它匹配结果",
+    "search-more-match-text": "更多匹配结果",
+    "search-more-matches-text": "更多匹配结果",
+    "search-clear-button-title": "清除",
     "search-text-placeholder": "",
-    "search-detached-cancel-button-title": "Cancel",
-    "search-submit-button-title": "Submit",
-    "search-label": "Search"
+    "search-detached-cancel-button-title": "取消",
+    "search-submit-button-title": "提交",
+    "search-label": "搜索"
   }
 }</script>
 <!-- 侧栏收起（阅读模式）注入：抽屉把手式切换
@@ -363,6 +363,59 @@ h1, h1.title, h2, h2.title, .sidebar-title, #quarto-sidebar .sidebar-title {
 }
 main.content h1 { letter-spacing: 1.5px; }
 
+/* 展开侧栏时给抽屉把手留出空隙，翻页链接与正文对齐。 */
+@media (min-width: 992px) {
+  body:not(.gen-reading) #quarto-content > main.content,
+  body:not(.gen-reading) #quarto-content > .page-navigation {
+    box-sizing: border-box;
+    padding-inline: 24px;
+  }
+}
+main.content :not(pre) > code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+main.content table.table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* 分层图按正文排版，窄屏上让说明自然折行。 */
+.evt-layers dl > div {
+  display: grid;
+  grid-template-columns: 8em 1fr;
+  align-items: center;
+  padding: .65em 1em;
+  border-top: 1px solid var(--ia-border);
+  font-size: .93em;
+}
+.evt-layers dl > div:nth-child(odd) { background: #eef4f2; }
+.evt-layers dt { color: var(--ia-accent-deep); }
+.evt-layers dd { margin: 0; overflow-wrap: anywhere; }
+.evt-layers figcaption { color: #526365; }
+@media (max-width: 600px) {
+  .evt-layers dl > div { grid-template-columns: 1fr; }
+}
+
+/* 接口表在窄屏下逐条展示，让每条路径和响应字段留在同一屏。 */
+.evt-api td { overflow-wrap: anywhere; }
+@media (max-width: 700px), (min-width: 992px) and (max-width: 1199px) {
+  .evt-api thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .evt-api tbody, .evt-api tr, .evt-api td { display: block; }
+  .evt-api tr { padding-block: .6em; border-bottom: 1px solid var(--ia-border); }
+  .evt-api table.table td { padding: .1em .35em; border: 0; }
+  .evt-api td:first-child { font-weight: 600; color: var(--ia-accent-deep); }
+  .evt-api td:nth-child(2)::before { content: "必填　"; color: #526365; }
+  .evt-api td:nth-child(3)::before { content: "响应　"; color: #526365; }
+}
+
 /* ---- 链接与强调跟随墨绿 ---- */
 main.content a, .quarto-title-breadcrumbs a {
   color: var(--ia-accent);
@@ -413,19 +466,19 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 
 </head>
 
-<body class="nav-sidebar floating quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+<body class="nav-sidebar floating quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">跳至主要内容</a>
 
 <div id="quarto-search-results"></div>
   <header id="quarto-header" class="headroom fixed-top">
-  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+  <nav class="quarto-secondary-nav" aria-label="工具栏">
     <div class="container-fluid d-flex">
-      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="展开或折叠侧边栏导航" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./04-architecture.html"><span class="chapter-number">1</span>&nbsp; <span class="chapter-title">一次上报怎样落库</span></a></li></ol></nav>
+        <nav class="quarto-page-breadcrumbs" aria-label="路径"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./04-architecture.html"><span class="chapter-number">1</span>&nbsp; <span class="chapter-title">一次上报怎样落库</span></a></li></ol></nav>
         <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
-      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+      <button type="button" class="btn quarto-search-button" aria-label="搜索" onclick="window.quartoOpenSearch();">
         <i class="bi bi-search"></i>
       </button>
     </div>
@@ -434,7 +487,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <!-- content -->
 <div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
 <!-- sidebar -->
-  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="Site">
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="网站">
     <div class="pt-lg-2 mt-2 text-left sidebar-header">
     <div class="sidebar-title mb-0 py-0">
       <a href="./book.html">事件的上报与消亡</a> 
@@ -442,7 +495,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
       </div>
         <div class="mt-2 flex-shrink-0 align-items-center">
         <div class="sidebar-search">
-        <div id="quarto-search" class="" title="Search"></div>
+        <div id="quarto-search" class="" title="搜索"></div>
         </div>
         </div>
     <div class="sidebar-menu-container"> 
@@ -508,7 +561,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <!-- margin-sidebar -->
     <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
         <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
-    <h2 id="toc-title">Table of contents</h2>
+    <h2 id="toc-title">目录</h2>
    
   <ul>
   <li><a href="#从-http-到数据库" id="toc-从-http-到数据库" class="nav-link active" data-scroll-target="#从-http-到数据库"><span class="header-section-number">1.1</span> 从 HTTP 到数据库</a></li>
@@ -540,36 +593,16 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 
 
 <p>一条拥堵报告进入服务后，至少要回答三个问题。它属于哪个事件？这次上报以后能否追查？事件改变后，谁会知道？这三个问题分别落在事件主表、上报明细和待处理消息表里。</p>
-<svg viewbox="0 0 700 330" style="display:block;max-width:660px;margin:10px auto 6px;" role="img" aria-label="系统分层与依赖方向">
-  <defs><marker id="ar7" markerwidth="7" markerheight="7" refx="5" refy="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#c2410c"></path></marker></defs>
-  <g stroke="#0e6b5c" stroke-width="1.5">
-    <rect x="120" y="20" width="460" height="46" fill="#eef4f2" rx="4"></rect>
-    <rect x="120" y="76" width="460" height="46" fill="#f5f4ef" rx="4"></rect>
-    <rect x="120" y="132" width="460" height="46" fill="#faf9f6" rx="4"></rect>
-    <rect x="120" y="188" width="460" height="46" fill="#f5f4ef" rx="4"></rect>
-    <rect x="120" y="244" width="460" height="46" fill="#eef4f2" rx="4"></rect>
-  </g>
-  <g font-size="12.5" fill="#1c2b2d" text-anchor="middle" font-family="'Kaiti SC','STKaiti',KaiTi,serif">
-    <text x="175" y="49">接口层</text><text x="175" y="105">应用层</text><text x="175" y="161">领域层</text>
-    <text x="175" y="217">基础设施层</text><text x="175" y="273">PostgreSQL</text>
-  </g>
-  <g font-size="9.5" fill="#5f7072" text-anchor="middle" font-family="ui-monospace,Menlo,monospace">
-    <text x="400" y="43">FastAPI 路由 · pydantic 模型 · 异常映射</text>
-    <text x="400" y="56">OpenAPI 契约</text>
-    <text x="400" y="99">用例编排：上报判重 · 众验裁决 · 召回 · TTL</text>
-    <text x="400" y="112">不含 SQL，不含 HTTP</text>
-    <text x="400" y="155">聚合根 · 状态机 · 计分 —— 纯 Python 零依赖</text>
-    <text x="400" y="168">Protocol 端口：Repository / H3 / Clock</text>
-    <text x="400" y="211">PG 仓储 · h3-py · 连接池 · 后台任务</text>
-    <text x="400" y="224">实现领域端口（依赖倒转的落点）</text>
-    <text x="400" y="267">evt schema · 五张表 · ACTIVE 部分索引</text>
-    <text x="400" y="280">PostGIS + H3 扩展</text>
-  </g>
-  <path d="M596 211 C 660 211 660 155 596 155" stroke="#c2410c" stroke-width="1.6" fill="none" marker-end="url(#ar7)"></path>
-  <text x="648" y="188" font-size="11" fill="#c2410c" font-family="'Kaiti SC','STKaiti',KaiTi,serif" text-anchor="middle">实现端口</text>
-  <path d="M596 288 C 668 288 668 211 596 211" stroke="#9aa8a9" stroke-width="1.2" stroke-dasharray="3 3" fill="none"></path>
-  <text x="350" y="320" font-size="11.5" fill="#5f7072" text-anchor="middle" font-family="'Kaiti SC','STKaiti',KaiTi,serif">调用自上而下，依赖一律向内——基础设施实现领域端口，而不是领域调用设施</text>
-</svg>
+<figure class="evt-layers figure" aria-label="从接口到存储的五层分工">
+  <dl>
+    <div><dt>接口层</dt><dd>FastAPI 接收请求，Pydantic 校验字段。路由把领域异常映射成 HTTP 状态码。</dd></div>
+    <div><dt>应用层</dt><dd>上报用例读取有效期、查找候选，再决定新建事件或合并上报。</dd></div>
+    <div><dt>领域层</dt><dd>Event 计算分数、续期并判断状态。Protocol 定义仓储、格号计算和时钟接口。</dd></div>
+    <div><dt>基础设施层</dt><dd>H3PyProvider 算格号，PgEventRepository 用连接池执行查询和写事务。</dd></div>
+    <div><dt>PostgreSQL</dt><dd>evt 模式下的五张表保存事件和变更记录。PostGIS 和 h3 扩展处理空间查询。</dd></div>
+  </dl>
+  <figcaption>上报用例通过 EventRepository 读写事件，启动时接入 PostgreSQL 仓储。</figcaption>
+</figure>
 <section id="从-http-到数据库" class="level2" data-number="1.1">
 <h2 data-number="1.1" class="anchored" data-anchor-id="从-http-到数据库"><span class="header-section-number">1.1</span> 从 HTTP 到数据库</h2>
 <p>启动时，FastAPI 的 <code>lifespan</code> 建立连接池，装配时钟、H3 计算器和数据库仓储，加载事件类型字典，最后启动过期扫描和消息处理循环。字典中的有效期会缓存在进程内，直接修改数据库后要考虑重新加载。</p>
@@ -580,7 +613,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <li>若查到候选，<code>domain/event.py</code> 的 <code>merge_report</code> 增加上报次数和分数，重新计算过期时间。若未查到，用观察时间与类型的有效期创建事件。</li>
 <li><code>infrastructure/pg_repositories.py</code> 在一次数据库事务中写入或更新主表，追加上报明细和待处理消息。调用方拿到事件编号和是否合并的标记。</li>
 </ol>
-<p>将时钟作为参数传给用例，测试就能让时间从 08:00 直接跳到 08:30。判定过期的逻辑无需等待半小时，也不依赖 HTTP 服务。</p>
+<p>这里的仓储、时钟和格号计算器由 <code>api/deps.py</code> 传给用例，接口定义在 <code>domain/ports.py</code>。把时钟换成测试对象，就能让时间从 08:00 跳到 08:30，直接检查事件是否过期。领域层只用 Python 标准库。瓦片的多边形边界则由应用层 <code>query_tiles.py</code> 直接调用 h3-py 生成，单测这部分需要相应的库。</p>
 </section>
 <section id="五张表各自保留什么" class="level2" data-number="1.2">
 <h2 data-number="1.2" class="anchored" data-anchor-id="五张表各自保留什么"><span class="header-section-number">1.2</span> 五张表各自保留什么</h2>
@@ -625,10 +658,11 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 </tr>
 </tbody>
 </table>
+<p>以编号 42 为例，第一位司机上报时插入 <code>event.id=42</code>，写一条指向 42 的 <code>NEW</code> 明细和一条 <code>CREATED</code> 消息。第二位司机上报并命中 42 时，只更新原行，另写 <code>MERGED</code> 明细与消息。现在有一条事件、两条上报、两条消息，还没有投票。若想知道位置和路段以谁为准，查看 <code>save_merge</code> 的更新列便能发现，第二次上报只改次数、分数、过期时间和最近核实时间。</p>
 </section>
 <section id="同一次提交能保证什么" class="level2" data-number="1.3">
 <h2 data-number="1.3" class="anchored" data-anchor-id="同一次提交能保证什么"><span class="header-section-number">1.3</span> 同一次提交能保证什么</h2>
-<p>新建事件时，如果写入上报明细失败，已经插入的主表记录也会回滚。消息随业务数据一起提交，避免主表已经变了却根本没有留下待处理记录。后台默认每两秒取一批，标记处理时间。原型没有外部消息队列，也没有向每位订阅者可靠送达的保证。</p>
+<p>新建事件时，如果写入上报明细失败，已经插入的主表记录也会回滚。消息随业务数据一起提交，避免主表已经变了却根本没有留下待处理记录。后台的 <code>drain_outbox</code> 按编号选出最多 100 条未处理消息，写入 <code>processed_at</code>，提交后逐条记日志。每轮结束默认等两秒。如果进程在提交后、写日志前退出，下一轮不会重取这批消息。这个时间戳只能证明数据库做了标记，无法证明外部订阅者收到了通知。</p>
 <p><strong>先查候选，再写入事件</strong>跨越了两个数据库操作。两位司机同时到达时，两次查询都可能看到空集，随后各自插入一行。另一种情况是两个用户同时读取同一事件，分别计算新分数，后提交的更新覆盖前一次计算。唯一键能拦住同一用户重复投票，解决不了不同用户的并发更新。</p>
 <p>复现后一个问题时，可以让两个事务都从 0.5 分读起，分别加 1 和 0.5。若最后只有 1.5 或 1.0 分，就应把读取与修改放进同一受保护的事务，或者引入版本号并在冲突时重算。这些是改进方案，当前仓储仍以计算后的值覆盖原字段。</p>
 
@@ -661,12 +695,12 @@ code span.kw { color: var(--ia-accent-deep) !important; }
       // flash "checked"
       button.classList.add('code-copy-button-checked');
       var currentTitle = button.getAttribute("title");
-      button.setAttribute("title", "Copied!");
+      button.setAttribute("title", "已复制");
       let tooltip;
       if (window.bootstrap) {
         button.setAttribute("data-bs-toggle", "tooltip");
         button.setAttribute("data-bs-placement", "left");
-        button.setAttribute("data-bs-title", "Copied!");
+        button.setAttribute("data-bs-title", "已复制");
         tooltip = new bootstrap.Tooltip(button, 
           { trigger: "manual", 
             customClass: "code-copy-button-tooltip",
@@ -1110,9 +1144,9 @@ code span.kw { color: var(--ia-accent-deep) !important; }
   });
   </script>
   <script type="application/javascript">
-  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  window.quartoScrollableRegionsLabels = {"code":"可滚动的代码","output":"可滚动的输出"};
   </script>
-<nav class="page-navigation" aria-label="Page">
+<nav class="page-navigation" aria-label="页面">
   <div class="nav-page nav-page-previous">
       <a href="./book.html" class="pagination-link" aria-label="路口那条提醒去哪了？">
         <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">路口那条提醒去哪了？</span>

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-Hans" xml:lang="zh-Hans"><head>
 
 <meta charset="utf-8">
 <meta name="generator" content="quarto-1.11.10">
@@ -98,17 +98,17 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   ],
   "show-item-context": false,
   "language": {
-    "search-no-results-text": "No results",
-    "search-matching-documents-text": "matching documents",
-    "search-copy-link-title": "Copy link to search",
-    "search-hide-matches-text": "Hide additional matches",
-    "search-more-match-text": "more match in this document",
-    "search-more-matches-text": "more matches in this document",
-    "search-clear-button-title": "Clear",
+    "search-no-results-text": "没有结果",
+    "search-matching-documents-text": "匹配的文档",
+    "search-copy-link-title": "复制搜索链接",
+    "search-hide-matches-text": "隐藏其它匹配结果",
+    "search-more-match-text": "更多匹配结果",
+    "search-more-matches-text": "更多匹配结果",
+    "search-clear-button-title": "清除",
     "search-text-placeholder": "",
-    "search-detached-cancel-button-title": "Cancel",
-    "search-submit-button-title": "Submit",
-    "search-label": "Search"
+    "search-detached-cancel-button-title": "取消",
+    "search-submit-button-title": "提交",
+    "search-label": "搜索"
   }
 }</script>
 <!-- 侧栏收起（阅读模式）注入：抽屉把手式切换
@@ -397,6 +397,59 @@ h1, h1.title, h2, h2.title, .sidebar-title, #quarto-sidebar .sidebar-title {
 }
 main.content h1 { letter-spacing: 1.5px; }
 
+/* 展开侧栏时给抽屉把手留出空隙，翻页链接与正文对齐。 */
+@media (min-width: 992px) {
+  body:not(.gen-reading) #quarto-content > main.content,
+  body:not(.gen-reading) #quarto-content > .page-navigation {
+    box-sizing: border-box;
+    padding-inline: 24px;
+  }
+}
+main.content :not(pre) > code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+main.content table.table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* 分层图按正文排版，窄屏上让说明自然折行。 */
+.evt-layers dl > div {
+  display: grid;
+  grid-template-columns: 8em 1fr;
+  align-items: center;
+  padding: .65em 1em;
+  border-top: 1px solid var(--ia-border);
+  font-size: .93em;
+}
+.evt-layers dl > div:nth-child(odd) { background: #eef4f2; }
+.evt-layers dt { color: var(--ia-accent-deep); }
+.evt-layers dd { margin: 0; overflow-wrap: anywhere; }
+.evt-layers figcaption { color: #526365; }
+@media (max-width: 600px) {
+  .evt-layers dl > div { grid-template-columns: 1fr; }
+}
+
+/* 接口表在窄屏下逐条展示，让每条路径和响应字段留在同一屏。 */
+.evt-api td { overflow-wrap: anywhere; }
+@media (max-width: 700px), (min-width: 992px) and (max-width: 1199px) {
+  .evt-api thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .evt-api tbody, .evt-api tr, .evt-api td { display: block; }
+  .evt-api tr { padding-block: .6em; border-bottom: 1px solid var(--ia-border); }
+  .evt-api table.table td { padding: .1em .35em; border: 0; }
+  .evt-api td:first-child { font-weight: 600; color: var(--ia-accent-deep); }
+  .evt-api td:nth-child(2)::before { content: "必填　"; color: #526365; }
+  .evt-api td:nth-child(3)::before { content: "响应　"; color: #526365; }
+}
+
 /* ---- 链接与强调跟随墨绿 ---- */
 main.content a, .quarto-title-breadcrumbs a {
   color: var(--ia-accent);
@@ -447,19 +500,19 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 
 </head>
 
-<body class="nav-sidebar floating quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+<body class="nav-sidebar floating quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">跳至主要内容</a>
 
 <div id="quarto-search-results"></div>
   <header id="quarto-header" class="headroom fixed-top">
-  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+  <nav class="quarto-secondary-nav" aria-label="工具栏">
     <div class="container-fluid d-flex">
-      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="展开或折叠侧边栏导航" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./08-api.html"><span class="chapter-number">8</span>&nbsp; <span class="chapter-title">上报、确认与查找</span></a></li></ol></nav>
+        <nav class="quarto-page-breadcrumbs" aria-label="路径"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./08-api.html"><span class="chapter-number">8</span>&nbsp; <span class="chapter-title">上报、确认与查找</span></a></li></ol></nav>
         <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
-      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+      <button type="button" class="btn quarto-search-button" aria-label="搜索" onclick="window.quartoOpenSearch();">
         <i class="bi bi-search"></i>
       </button>
     </div>
@@ -468,7 +521,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <!-- content -->
 <div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
 <!-- sidebar -->
-  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="Site">
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="网站">
     <div class="pt-lg-2 mt-2 text-left sidebar-header">
     <div class="sidebar-title mb-0 py-0">
       <a href="./book.html">事件的上报与消亡</a> 
@@ -476,7 +529,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
       </div>
         <div class="mt-2 flex-shrink-0 align-items-center">
         <div class="sidebar-search">
-        <div id="quarto-search" class="" title="Search"></div>
+        <div id="quarto-search" class="" title="搜索"></div>
         </div>
         </div>
     <div class="sidebar-menu-container"> 
@@ -542,11 +595,13 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <!-- margin-sidebar -->
     <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
         <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
-    <h2 id="toc-title">Table of contents</h2>
+    <h2 id="toc-title">目录</h2>
    
   <ul>
-  <li><a href="#请求和返回值" id="toc-请求和返回值" class="nav-link active" data-scroll-target="#请求和返回值"><span class="header-section-number">8.1</span> 请求和返回值</a></li>
-  <li><a href="#常见失败" id="toc-常见失败" class="nav-link" data-scroll-target="#常见失败"><span class="header-section-number">8.2</span> 常见失败</a></li>
+  <li><a href="#先确认服务连接的库" id="toc-先确认服务连接的库" class="nav-link active" data-scroll-target="#先确认服务连接的库"><span class="header-section-number">8.1</span> 先确认服务连接的库</a></li>
+  <li><a href="#从上报拿到路线上的标记" id="toc-从上报拿到路线上的标记" class="nav-link" data-scroll-target="#从上报拿到路线上的标记"><span class="header-section-number">8.2</span> 从上报拿到路线上的标记</a></li>
+  <li><a href="#请求和返回值" id="toc-请求和返回值" class="nav-link" data-scroll-target="#请求和返回值"><span class="header-section-number">8.3</span> 请求和返回值</a></li>
+  <li><a href="#常见失败" id="toc-常见失败" class="nav-link" data-scroll-target="#常见失败"><span class="header-section-number">8.4</span> 常见失败</a></li>
   </ul>
 </nav>
     </div>
@@ -572,18 +627,36 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 </header>
 
 
-<p>在空的测试库中执行下列请求。第一步保存事件编号，第二步模拟另一位经过现场的用户确认，第三步查询经过该路段的路线。</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="va">base</span><span class="op">=</span>http://127.0.0.1:8300</span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="va">response</span><span class="op">=</span><span class="va">$(</span><span class="ex">curl</span> <span class="at">-fsS</span> <span class="st">"</span><span class="va">$base</span><span class="st">/v1/events"</span> <span class="at">-H</span> <span class="st">'Content-Type: application/json'</span> <span class="dt">\</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">-d</span> <span class="st">'{"type_code":"JAM","lng":116.457,"lat":39.908,"uid":100,"road_segment_id":"east-17"}'</span><span class="va">)</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="va">id</span><span class="op">=</span><span class="va">$(</span><span class="bu">printf</span> <span class="st">'%s'</span> <span class="st">"</span><span class="va">$response</span><span class="st">"</span> <span class="kw">|</span> <span class="ex">python3</span> <span class="at">-c</span> <span class="st">'import json,sys;print(json.load(sys.stdin)["event_id"])'</span><span class="va">)</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-fsS</span> <span class="st">"</span><span class="va">$base</span><span class="st">/v1/events/</span><span class="va">$id</span><span class="st">/verdicts"</span> <span class="at">-H</span> <span class="st">'Content-Type: application/json'</span> <span class="dt">\</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">-d</span> <span class="st">'{"uid":200,"verdict":"CONFIRM","lng":116.457,"lat":39.908}'</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-fsS</span> <span class="st">"</span><span class="va">$base</span><span class="st">/v1/route/events"</span> <span class="at">-H</span> <span class="st">'Content-Type: application/json'</span> <span class="dt">\</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">-d</span> <span class="st">'{"segment_ids":["east-17"],"route":[[116.44,39.90],[116.48,39.91]],"corridor_m":600}'</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>预期第一步创建一条分数为 0.5 的拥堵事件。确认位置与上报位置重合，权重为 1。第三步返回的点应带 <code>score=1.5</code> 和 <code>on_route=true</code>。再次发送完全相同的确认请求，在事件仍活跃时应得到 <code>duplicate=true</code>，分数保持不变。</p>
-<section id="请求和返回值" class="level2" data-number="8.1">
-<h2 data-number="8.1" class="anchored" data-anchor-id="请求和返回值"><span class="header-section-number">8.1</span> 请求和返回值</h2>
+<section id="先确认服务连接的库" class="level2" data-number="8.1">
+<h2 data-number="8.1" class="anchored" data-anchor-id="先确认服务连接的库"><span class="header-section-number">8.1</span> 先确认服务连接的库</h2>
+<p>按 <a href="https://github.com/dontreadthisline/event-platform#首次初始化">README 的首次初始化步骤</a>新建空的 <code>eventplatform_demo</code>，启用 PostGIS 与 h3 扩展并运行迁移。如果已在 README 中启动服务，直接在另一终端发送下面的请求。若只建好了库，在仓库根目录这样启动。</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="va">EVT_DATABASE_URL</span><span class="op">=</span>postgresql://localhost:5432/eventplatform_demo <span class="dt">\</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>  <span class="ex">uv</span> run uvicorn event_platform.api.main:app <span class="at">--port</span> 8300</span></code></pre></div><button title="复制到剪贴板" class="code-copy-button"><i class="bi"></i></button></div>
+<p>省略连接配置时默认库是 <code>eventplatform</code>。集成测试另用 <code>eventplatform_test</code>，会删除并重建业务模式。三者应分开使用。</p>
+</section>
+<section id="从上报拿到路线上的标记" class="level2" data-number="8.2">
+<h2 data-number="8.2" class="anchored" data-anchor-id="从上报拿到路线上的标记"><span class="header-section-number">8.2</span> 从上报拿到路线上的标记</h2>
+<p>先保存新事件编号，再让另一位用户在原地确认，最后查询经过该路段的路线。</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="va">base</span><span class="op">=</span>http://localhost:8300</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="va">response</span><span class="op">=</span><span class="va">$(</span><span class="ex">curl</span> <span class="at">-fsS</span> <span class="st">"</span><span class="va">$base</span><span class="st">/v1/events"</span> <span class="at">-H</span> <span class="st">'Content-Type: application/json'</span> <span class="dt">\</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">-d</span> <span class="st">'{"type_code":"JAM","lng":116.457,"lat":39.908,"uid":100,"road_segment_id":"east-17"}'</span><span class="va">)</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="va">id</span><span class="op">=</span><span class="va">$(</span><span class="bu">printf</span> <span class="st">'%s'</span> <span class="st">"</span><span class="va">$response</span><span class="st">"</span> <span class="kw">|</span> <span class="ex">python3</span> <span class="at">-c</span> <span class="st">'import json,sys;print(json.load(sys.stdin)["event_id"])'</span><span class="va">)</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-fsS</span> <span class="st">"</span><span class="va">$base</span><span class="st">/v1/events/</span><span class="va">$id</span><span class="st">/verdicts"</span> <span class="at">-H</span> <span class="st">'Content-Type: application/json'</span> <span class="dt">\</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">-d</span> <span class="st">'{"uid":200,"verdict":"CONFIRM","lng":116.457,"lat":39.908}'</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-fsS</span> <span class="st">"</span><span class="va">$base</span><span class="st">/v1/route/events"</span> <span class="at">-H</span> <span class="st">'Content-Type: application/json'</span> <span class="dt">\</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">-d</span> <span class="st">'{"segment_ids":["east-17"],"route":[[116.44,39.90],[116.48,39.91]],"corridor_m":600}'</span></span></code></pre></div><button title="复制到剪贴板" class="code-copy-button"><i class="bi"></i></button></div>
+<p>初次上报的 <code>merged</code> 应为 <code>false</code>，得分 0.5。确认位置与上报位置重合，权重为 1。查看路线返回的 <code>features[0].properties</code>，应能找到刚才保存的 <code>event_id</code>。其余关键字段如下。</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"score"</span><span class="fu">:</span> <span class="fl">1.5</span><span class="fu">,</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"on_route"</span><span class="fu">:</span> <span class="kw">true</span><span class="fu">,</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"distance_m"</span><span class="fu">:</span> <span class="fl">0.0</span><span class="fu">,</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"weak_expose"</span><span class="fu">:</span> <span class="kw">false</span><span class="fu">,</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"needs_verification"</span><span class="fu">:</span> <span class="kw">true</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="复制到剪贴板" class="code-copy-button"><i class="bi"></i></button></div>
+<p><code>east-17</code> 命中路段编号，因此<a href="./05-funnels.html">直连查询</a>给出零距离。1.5 分已越过弱提示门槛，仍低于 2 分的<a href="./01-lifecycle.html">待核实门槛</a>。若只重发第二个请求，事件仍活跃时会返回 <code>duplicate=true</code>，分数保持不变。重跑整组命令则可能触发上报合并，第一步就会改变分数。</p>
+</section>
+<section id="请求和返回值" class="level2 evt-api" data-number="8.3">
+<h2 class="evt-api anchored" data-number="8.3" data-anchor-id="请求和返回值"><span class="header-section-number">8.3</span> 请求和返回值</h2>
 <table class="caption-top table">
 <colgroup>
 <col style="width: 33%">
@@ -604,23 +677,23 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <td>201，event_id、merged、score、expire_at</td>
 </tr>
 <tr class="even">
-<td>POST /v1/events/{id}/verdicts</td>
+<td>POST /v1/events/{event_id}/verdicts</td>
 <td>uid、verdict、lng、lat</td>
 <td>duplicate、status、score</td>
 </tr>
 <tr class="odd">
-<td>GET /v1/events/{id}</td>
+<td>GET /v1/events/{event_id}</td>
 <td>事件编号</td>
 <td>当前详情，终态仍可查询</td>
 </tr>
 <tr class="even">
-<td>POST /v1/events/{id}/withdraw</td>
+<td>POST /v1/events/{event_id}/withdraw</td>
 <td>uid</td>
 <td>状态变为 RESOLVED</td>
 </tr>
 <tr class="odd">
 <td>POST /v1/route/events</td>
-<td>非空字符串数组 segment_ids</td>
+<td>segment_ids，至少含一个字符串</td>
 <td>GeoJSON 点，含 on_route、distance_m</td>
 </tr>
 <tr class="even">
@@ -630,11 +703,11 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 </tr>
 </tbody>
 </table>
-<p>上报来源默认为 USER，也允许 MINED 和 PARTNER。方向码取 0 到 255。走廊参数为 0 到 5,000 米，传入路线时至少给两个经纬度对。服务能检查用户编号是否与已记录的上报者一致，调用方仍须验证身份来源。</p>
+<p>上报来源默认为 USER，也允许 MINED 和 PARTNER。方向码取 0 到 255。走廊参数为 0 到 5,000 米，传入路线时至少给两个经纬度对。撤回时，服务只在首次上报留有 <code>reporter_uid</code> 时比对用户编号。匿名上报会跳过这项检查。请求体中的 <code>uid</code> 由客户端传入，接入时需要另外验证身份。</p>
 </section>
-<section id="常见失败" class="level2" data-number="8.2">
-<h2 data-number="8.2" class="anchored" data-anchor-id="常见失败"><span class="header-section-number">8.2</span> 常见失败</h2>
-<p>参数错误或未知事件类型返回 422，找不到事件返回 404，终态上继续投票返回 409。已知上报者时，其他人尝试撤回会收到 400。可从 <a href="https://dontreadthisline.github.io/event-platform/openapi.json">OpenAPI 文件</a> 查看字段约束，运行中的服务还提供 <code>/docs</code> 和 <code>/healthz</code>。</p>
+<section id="常见失败" class="level2" data-number="8.4">
+<h2 data-number="8.4" class="anchored" data-anchor-id="常见失败"><span class="header-section-number">8.4</span> 常见失败</h2>
+<p>请求体校验失败或未知事件类型返回 422，找不到事件返回 404，终态上继续投票返回 409。已知上报者时，其他人尝试撤回会收到 400。可从 <a href="https://dontreadthisline.github.io/event-platform/openapi.json">OpenAPI 文件</a> 查看字段约束，运行中的服务还提供 <code>/docs</code> 和 <code>/healthz</code>。</p>
 
 
 </section>
@@ -665,12 +738,12 @@ code span.kw { color: var(--ia-accent-deep) !important; }
       // flash "checked"
       button.classList.add('code-copy-button-checked');
       var currentTitle = button.getAttribute("title");
-      button.setAttribute("title", "Copied!");
+      button.setAttribute("title", "已复制");
       let tooltip;
       if (window.bootstrap) {
         button.setAttribute("data-bs-toggle", "tooltip");
         button.setAttribute("data-bs-placement", "left");
-        button.setAttribute("data-bs-title", "Copied!");
+        button.setAttribute("data-bs-title", "已复制");
         tooltip = new bootstrap.Tooltip(button, 
           { trigger: "manual", 
             customClass: "code-copy-button-tooltip",
@@ -1114,9 +1187,9 @@ code span.kw { color: var(--ia-accent-deep) !important; }
   });
   </script>
   <script type="application/javascript">
-  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  window.quartoScrollableRegionsLabels = {"code":"可滚动的代码","output":"可滚动的输出"};
   </script>
-<nav class="page-navigation" aria-label="Page">
+<nav class="page-navigation" aria-label="页面">
   <div class="nav-page nav-page-previous">
       <a href="./07-benchmark.html" class="pagination-link" aria-label="为什么缩小地图反而更慢">
         <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-number">7</span>&nbsp; <span class="chapter-title">为什么缩小地图反而更慢</span></span>

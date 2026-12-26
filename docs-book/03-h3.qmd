@@ -28,7 +28,7 @@
     </g>
   </g>
   <text x="420" y="185" text-anchor="middle" font-size="12" fill="#1c2b2d" font-family="'Kaiti SC','STKaiti',KaiTi,serif">六边形：6 邻，等距 √3·r</text>
-  <text x="420" y="202" text-anchor="middle" font-size="10" fill="#9aa8a9" font-family="ui-monospace,Menlo,monospace">邻域膨胀 ≈ 圆</text>
+  <text x="420" y="202" text-anchor="middle" font-size="10" fill="#9aa8a9" font-family="ui-monospace,Menlo,monospace">平面正六边形示意</text>
   <text x="265" y="100" text-anchor="middle" font-size="13" fill="#5f7072" font-family="'Kaiti SC','STKaiti',KaiTi,serif">vs</text>
 </svg>
 ```
@@ -37,7 +37,16 @@
 
 H3 用分辨率和格子编号标识地球表面的一小块区域。普通六边形格子有六个共边邻居，中心加一圈通常得到七个格子。五边形附近邻居数量会变化，因此代码直接使用邻域函数的返回集合。
 
-对 08:04 的拥堵上报，`MergePolicy` 的默认值让查询按以下顺序缩小范围。
+服务接收 `(lng, lat)`。`H3PyProvider.cell` 调用 [h3-py 的索引函数](https://h3geo.org/docs/api/indexing/) 时要交换次序，传入 `(lat, lng, resolution)`。函数返回十六进制文本，数据库的 `h3_res9` 列则用 `bigint`。取 `tests/test_domain.py` 里的格号，可以单独检查这一步转换。
+
+```python
+cell = "8931aa475cbffff"
+key = int(cell, 16)
+assert key == 617866867533152255
+assert f"{key:x}" == cell
+```
+
+求邻域时，`disk` 把整数还原为文本交给 `grid_disk`，再把结果逐个转回整数，供 SQL 的 `ANY` 比较。对 08:04 的拥堵上报，默认的 `MergePolicy` 给出了以下查询条件。
 
 1. 将经纬度映射到分辨率 9 的格子，求一圈邻域。
 2. 在这些编号中查找类型同为 `JAM`、状态为 `ACTIVE` 的行。
@@ -83,8 +92,8 @@ H3 用分辨率和格子编号标识地球表面的一小块区域。普通六�
     </g>
   </g>
   <text x="500" y="225" text-anchor="middle" font-size="12.5" fill="#1c2b2d" font-family="'Kaiti SC','STKaiti',KaiTi,serif">五边形：一变六</text>
-  <text x="500" y="241" text-anchor="middle" font-size="10" fill="#9aa8a9" font-family="ui-monospace,Menlo,monospace">中央的孩子仍是五边形——血统世代相传</text>
+  <text x="500" y="241" text-anchor="middle" font-size="10" fill="#9aa8a9" font-family="ui-monospace,Menlo,monospace">中心子格仍为五边形，其余五格为六边形</text>
 </svg>
 ```
 
-H3 的相邻层级有旋转，细格的几何边缘未必完全落在逻辑父格内。因此，直接把一个坐标编码到分辨率 8，与先编码到 9 再求父格，在边界处可能得到不同答案。上报时两个分辨率分别由坐标计算，瓦片分组则沿编号层级向上归并。
+H3 的相邻层级有旋转，细格的几何边缘未必完全落在逻辑父格内。因此，直接把一个坐标编码到分辨率 8，与先编码到 9 再求父格，在边界处可能得到不同答案。上报时两个分辨率分别由坐标计算，[瓦片分组](02-tiles.qmd)则由数据库将 `h3_res9` 转成 `h3index`，调用 `h3_cell_to_parent` 归并，再将父格作为文本传回应用。

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-Hans" xml:lang="zh-Hans"><head>
 
 <meta charset="utf-8">
 <meta name="generator" content="quarto-1.11.10">
@@ -64,17 +64,17 @@ ul.task-list li input[type="checkbox"] {
   ],
   "show-item-context": false,
   "language": {
-    "search-no-results-text": "No results",
-    "search-matching-documents-text": "matching documents",
-    "search-copy-link-title": "Copy link to search",
-    "search-hide-matches-text": "Hide additional matches",
-    "search-more-match-text": "more match in this document",
-    "search-more-matches-text": "more matches in this document",
-    "search-clear-button-title": "Clear",
+    "search-no-results-text": "没有结果",
+    "search-matching-documents-text": "匹配的文档",
+    "search-copy-link-title": "复制搜索链接",
+    "search-hide-matches-text": "隐藏其它匹配结果",
+    "search-more-match-text": "更多匹配结果",
+    "search-more-matches-text": "更多匹配结果",
+    "search-clear-button-title": "清除",
     "search-text-placeholder": "",
-    "search-detached-cancel-button-title": "Cancel",
-    "search-submit-button-title": "Submit",
-    "search-label": "Search"
+    "search-detached-cancel-button-title": "取消",
+    "search-submit-button-title": "提交",
+    "search-label": "搜索"
   }
 }</script>
 <!-- 侧栏收起（阅读模式）注入：抽屉把手式切换
@@ -363,6 +363,59 @@ h1, h1.title, h2, h2.title, .sidebar-title, #quarto-sidebar .sidebar-title {
 }
 main.content h1 { letter-spacing: 1.5px; }
 
+/* 展开侧栏时给抽屉把手留出空隙，翻页链接与正文对齐。 */
+@media (min-width: 992px) {
+  body:not(.gen-reading) #quarto-content > main.content,
+  body:not(.gen-reading) #quarto-content > .page-navigation {
+    box-sizing: border-box;
+    padding-inline: 24px;
+  }
+}
+main.content :not(pre) > code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+main.content table.table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* 分层图按正文排版，窄屏上让说明自然折行。 */
+.evt-layers dl > div {
+  display: grid;
+  grid-template-columns: 8em 1fr;
+  align-items: center;
+  padding: .65em 1em;
+  border-top: 1px solid var(--ia-border);
+  font-size: .93em;
+}
+.evt-layers dl > div:nth-child(odd) { background: #eef4f2; }
+.evt-layers dt { color: var(--ia-accent-deep); }
+.evt-layers dd { margin: 0; overflow-wrap: anywhere; }
+.evt-layers figcaption { color: #526365; }
+@media (max-width: 600px) {
+  .evt-layers dl > div { grid-template-columns: 1fr; }
+}
+
+/* 接口表在窄屏下逐条展示，让每条路径和响应字段留在同一屏。 */
+.evt-api td { overflow-wrap: anywhere; }
+@media (max-width: 700px), (min-width: 992px) and (max-width: 1199px) {
+  .evt-api thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .evt-api tbody, .evt-api tr, .evt-api td { display: block; }
+  .evt-api tr { padding-block: .6em; border-bottom: 1px solid var(--ia-border); }
+  .evt-api table.table td { padding: .1em .35em; border: 0; }
+  .evt-api td:first-child { font-weight: 600; color: var(--ia-accent-deep); }
+  .evt-api td:nth-child(2)::before { content: "必填　"; color: #526365; }
+  .evt-api td:nth-child(3)::before { content: "响应　"; color: #526365; }
+}
+
 /* ---- 链接与强调跟随墨绿 ---- */
 main.content a, .quarto-title-breadcrumbs a {
   color: var(--ia-accent);
@@ -413,19 +466,19 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 
 </head>
 
-<body class="nav-sidebar floating quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+<body class="nav-sidebar floating quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">跳至主要内容</a>
 
 <div id="quarto-search-results"></div>
   <header id="quarto-header" class="headroom fixed-top">
-  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+  <nav class="quarto-secondary-nav" aria-label="工具栏">
     <div class="container-fluid d-flex">
-      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="展开或折叠侧边栏导航" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./07-benchmark.html"><span class="chapter-number">7</span>&nbsp; <span class="chapter-title">为什么缩小地图反而更慢</span></a></li></ol></nav>
+        <nav class="quarto-page-breadcrumbs" aria-label="路径"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./07-benchmark.html"><span class="chapter-number">7</span>&nbsp; <span class="chapter-title">为什么缩小地图反而更慢</span></a></li></ol></nav>
         <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
-      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+      <button type="button" class="btn quarto-search-button" aria-label="搜索" onclick="window.quartoOpenSearch();">
         <i class="bi bi-search"></i>
       </button>
     </div>
@@ -434,7 +487,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <!-- content -->
 <div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
 <!-- sidebar -->
-  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="Site">
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="网站">
     <div class="pt-lg-2 mt-2 text-left sidebar-header">
     <div class="sidebar-title mb-0 py-0">
       <a href="./book.html">事件的上报与消亡</a> 
@@ -442,7 +495,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
       </div>
         <div class="mt-2 flex-shrink-0 align-items-center">
         <div class="sidebar-search">
-        <div id="quarto-search" class="" title="Search"></div>
+        <div id="quarto-search" class="" title="搜索"></div>
         </div>
         </div>
     <div class="sidebar-menu-container"> 
@@ -508,7 +561,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <!-- margin-sidebar -->
     <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
         <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
-    <h2 id="toc-title">Table of contents</h2>
+    <h2 id="toc-title">目录</h2>
    
   <ul>
   <li><a href="#怎样读三组数据" id="toc-怎样读三组数据" class="nav-link active" data-scroll-target="#怎样读三组数据"><span class="header-section-number">7.1</span> 怎样读三组数据</a></li>
@@ -542,9 +595,15 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <p>以下是仓库保留的一次历史压测。OSM 提供了北京的道路和点位，上报与投票负载由程序生成。一次请求的延迟包含排队、连接池等待、SQL、序列化和网络往返。</p>
 <section id="怎样读三组数据" class="level2" data-number="7.1">
 <h2 data-number="7.1" class="anchored" data-anchor-id="怎样读三组数据"><span class="header-section-number">7.1</span> 怎样读三组数据</h2>
-<p>实验固定北京的五万个点位和约五千七百条道路，改变事件数量。A 档有一万条活跃事件、两万条终态事件，B 档各五万条，C 档分别为十万和二十万条。上报集中在少数热点，80% 的瓦片请求落在市中心。每个场景使用 200 并发，先预热 8 秒，再计时 45 秒。</p>
-<p>下表记录修改 GiST 索引前的吞吐量与中位延迟。</p>
+<p>实验固定北京的 50,287 个点位和 5,759 条道路，改变事件数量。A 档有一万条活跃事件、两万条终态事件，B 档各五万条，C 档分别为十万和二十万条。上报集中在少数热点，80% 的瓦片请求落在市中心。每个场景使用 200 并发，先预热 8 秒，再计时 45 秒。</p>
+<p>下表从<a href="https://github.com/dontreadthisline/event-platform/blob/main/benchmark/results/results-20261202-185136.json">第一轮结果</a>中选取单进程场景。每格左边是每秒完成的请求数，右边是请求的中位延迟，均四舍五入到整数。</p>
 <table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
 <thead>
 <tr class="header">
 <th>场景</th>
@@ -561,30 +620,36 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <td>384 / 342ms</td>
 </tr>
 <tr class="even">
-<td>众验（CONFIRM/DENY）</td>
+<td>单一热点事件确认（<code>verdict-hot-event</code>）</td>
 <td>386 / 335ms</td>
 <td>336 / 362ms</td>
 <td>—</td>
 </tr>
 <tr class="odd">
+<td>分散投票（<code>verdict-spread</code>）</td>
+<td>469 / 304ms</td>
+<td>347 / 346ms</td>
+<td>—</td>
+</tr>
+<tr class="even">
 <td>瓦片 z8（聚合）</td>
 <td>339 / 355ms</td>
 <td>120 / 1661ms</td>
 <td>37 / 5440ms</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>瓦片 z14（明细）</td>
 <td>527 / 358ms</td>
 <td>188 / 1050ms</td>
 <td>78 / 2574ms</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>路线召回（10km）</td>
 <td>428 / 325ms</td>
 <td>265 / 434ms</td>
 <td>355 / 522ms</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>混合负载（读 7 写 3）</td>
 <td>351 / 367ms</td>
 <td>223 / 536ms</td>
@@ -592,25 +657,25 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 </tr>
 </tbody>
 </table>
-<p>错误率全场低于 0.2%。</p>
-<p>上报在 A 和 C 两档分别为 338 和 384 QPS，同期 z8 瓦片从 339 降到 37 QPS。实验同时增大了活跃行和历史行数量，因此无法只凭这组数字分离两者的贡献。众验的 C 档缺少读数，表中保留空缺。</p>
+<p>两份结果文件中最高错误率为 0.11%。<a href="https://github.com/dontreadthisline/event-platform/blob/main/benchmark/scenarios.py">场景生成器</a>对同一热点事件只发 <code>CONFIRM</code>。分散投票则随机选择活跃事件，以 75% 的概率确认、25% 的概率否认。两行既改变了投票分布，也改变了并发写入同一行的机会。</p>
+<p>上报在 A 和 C 两档分别为 338 和 384 QPS，同期 z8 瓦片从 339 降到 37 QPS。实验同时增大了活跃行和历史行数量，因此无法只凭这组数字分离两者的贡献。C 档没有这两种投票场景的读数，表中保留空缺。</p>
 </section>
 <section id="修改索引后再看同一条查询" class="level2" data-number="7.2">
 <h2 data-number="7.2" class="anchored" data-anchor-id="修改索引后再看同一条查询"><span class="header-section-number">7.2</span> 修改索引后再看同一条查询</h2>
-<p>历史记录将空间 GiST 的范围从全表调整到活跃行，随后复测了三个场景。下面每格依次给出吞吐量和中位延迟。</p>
+<p>当时把空间 GiST 索引从全表缩小到活跃行。<a href="https://github.com/dontreadthisline/event-platform/blob/main/benchmark/results/results-20261202-190723.json">第二轮结果</a>共 15 条，下表选取其中三条，与第一轮的同名场景对照。</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
 <th>场景</th>
-<th>修复前</th>
-<th>修复后</th>
+<th>修改前</th>
+<th>修改后</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>B / 大半径区域查询</td>
+<td>B / 5 公里区域查询</td>
 <td>83 QPS / 2385ms</td>
-<td>169 QPS / 1155ms（吞吐翻倍）</td>
+<td>169 QPS / 1155ms</td>
 </tr>
 <tr class="even">
 <td>C / 瓦片 z8</td>
@@ -624,6 +689,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 </tr>
 </tbody>
 </table>
+<p>5 公里区域查询的历史场景名为 <code>nearby-5k</code>。当前的 API 和 <code>benchmark/run_bench.py</code> 的 <code>FULL_MATRIX</code> 均已移除这一入口。路线查询也能传 5,000 米，但它先用沿线格子过滤，与旧的圆形范围查询口径不同。</p>
 <p>C 档的 z8 瓦片中位延迟仍有 3.4 秒。对同样的瓦片做一次低并发查询，再与 200 并发时的连接等待对照，才能判断应该缩减参与聚合的点，还是减少相同查询的重复执行。缓存还要解决更新频率问题。一个事件过期时，旧瓦片最多允许保留多久？</p>
 </section>
 <section id="复现实验的边界" class="level2" data-number="7.3">
@@ -659,12 +725,12 @@ code span.kw { color: var(--ia-accent-deep) !important; }
       // flash "checked"
       button.classList.add('code-copy-button-checked');
       var currentTitle = button.getAttribute("title");
-      button.setAttribute("title", "Copied!");
+      button.setAttribute("title", "已复制");
       let tooltip;
       if (window.bootstrap) {
         button.setAttribute("data-bs-toggle", "tooltip");
         button.setAttribute("data-bs-placement", "left");
-        button.setAttribute("data-bs-title", "Copied!");
+        button.setAttribute("data-bs-title", "已复制");
         tooltip = new bootstrap.Tooltip(button, 
           { trigger: "manual", 
             customClass: "code-copy-button-tooltip",
@@ -1108,9 +1174,9 @@ code span.kw { color: var(--ia-accent-deep) !important; }
   });
   </script>
   <script type="application/javascript">
-  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  window.quartoScrollableRegionsLabels = {"code":"可滚动的代码","output":"可滚动的输出"};
   </script>
-<nav class="page-navigation" aria-label="Page">
+<nav class="page-navigation" aria-label="页面">
   <div class="nav-page nav-page-previous">
       <a href="./06-index-boundary.html" class="pagination-link" aria-label="哪些条件适合写进索引">
         <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-number">6</span>&nbsp; <span class="chapter-title">哪些条件适合写进索引</span></span>

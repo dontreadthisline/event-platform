@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-Hans" xml:lang="zh-Hans"><head>
 
 <meta charset="utf-8">
 <meta name="generator" content="quarto-1.11.10">
@@ -64,17 +64,17 @@ ul.task-list li input[type="checkbox"] {
   ],
   "show-item-context": false,
   "language": {
-    "search-no-results-text": "No results",
-    "search-matching-documents-text": "matching documents",
-    "search-copy-link-title": "Copy link to search",
-    "search-hide-matches-text": "Hide additional matches",
-    "search-more-match-text": "more match in this document",
-    "search-more-matches-text": "more matches in this document",
-    "search-clear-button-title": "Clear",
+    "search-no-results-text": "没有结果",
+    "search-matching-documents-text": "匹配的文档",
+    "search-copy-link-title": "复制搜索链接",
+    "search-hide-matches-text": "隐藏其它匹配结果",
+    "search-more-match-text": "更多匹配结果",
+    "search-more-matches-text": "更多匹配结果",
+    "search-clear-button-title": "清除",
     "search-text-placeholder": "",
-    "search-detached-cancel-button-title": "Cancel",
-    "search-submit-button-title": "Submit",
-    "search-label": "Search"
+    "search-detached-cancel-button-title": "取消",
+    "search-submit-button-title": "提交",
+    "search-label": "搜索"
   }
 }</script>
 <!-- 侧栏收起（阅读模式）注入：抽屉把手式切换
@@ -363,6 +363,59 @@ h1, h1.title, h2, h2.title, .sidebar-title, #quarto-sidebar .sidebar-title {
 }
 main.content h1 { letter-spacing: 1.5px; }
 
+/* 展开侧栏时给抽屉把手留出空隙，翻页链接与正文对齐。 */
+@media (min-width: 992px) {
+  body:not(.gen-reading) #quarto-content > main.content,
+  body:not(.gen-reading) #quarto-content > .page-navigation {
+    box-sizing: border-box;
+    padding-inline: 24px;
+  }
+}
+main.content :not(pre) > code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+main.content table.table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* 分层图按正文排版，窄屏上让说明自然折行。 */
+.evt-layers dl > div {
+  display: grid;
+  grid-template-columns: 8em 1fr;
+  align-items: center;
+  padding: .65em 1em;
+  border-top: 1px solid var(--ia-border);
+  font-size: .93em;
+}
+.evt-layers dl > div:nth-child(odd) { background: #eef4f2; }
+.evt-layers dt { color: var(--ia-accent-deep); }
+.evt-layers dd { margin: 0; overflow-wrap: anywhere; }
+.evt-layers figcaption { color: #526365; }
+@media (max-width: 600px) {
+  .evt-layers dl > div { grid-template-columns: 1fr; }
+}
+
+/* 接口表在窄屏下逐条展示，让每条路径和响应字段留在同一屏。 */
+.evt-api td { overflow-wrap: anywhere; }
+@media (max-width: 700px), (min-width: 992px) and (max-width: 1199px) {
+  .evt-api thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .evt-api tbody, .evt-api tr, .evt-api td { display: block; }
+  .evt-api tr { padding-block: .6em; border-bottom: 1px solid var(--ia-border); }
+  .evt-api table.table td { padding: .1em .35em; border: 0; }
+  .evt-api td:first-child { font-weight: 600; color: var(--ia-accent-deep); }
+  .evt-api td:nth-child(2)::before { content: "必填　"; color: #526365; }
+  .evt-api td:nth-child(3)::before { content: "响应　"; color: #526365; }
+}
+
 /* ---- 链接与强调跟随墨绿 ---- */
 main.content a, .quarto-title-breadcrumbs a {
   color: var(--ia-accent);
@@ -413,19 +466,19 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 
 </head>
 
-<body class="nav-sidebar floating quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+<body class="nav-sidebar floating quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">跳至主要内容</a>
 
 <div id="quarto-search-results"></div>
   <header id="quarto-header" class="headroom fixed-top">
-  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+  <nav class="quarto-secondary-nav" aria-label="工具栏">
     <div class="container-fluid d-flex">
-      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="展开或折叠侧边栏导航" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./01-lifecycle.html"><span class="chapter-number">2</span>&nbsp; <span class="chapter-title">一条拥堵记录的三十分钟</span></a></li></ol></nav>
+        <nav class="quarto-page-breadcrumbs" aria-label="路径"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./01-lifecycle.html"><span class="chapter-number">2</span>&nbsp; <span class="chapter-title">一条拥堵记录的三十分钟</span></a></li></ol></nav>
         <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
-      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+      <button type="button" class="btn quarto-search-button" aria-label="搜索" onclick="window.quartoOpenSearch();">
         <i class="bi bi-search"></i>
       </button>
     </div>
@@ -434,7 +487,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <!-- content -->
 <div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
 <!-- sidebar -->
-  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="Site">
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="网站">
     <div class="pt-lg-2 mt-2 text-left sidebar-header">
     <div class="sidebar-title mb-0 py-0">
       <a href="./book.html">事件的上报与消亡</a> 
@@ -442,7 +495,7 @@ code span.kw { color: var(--ia-accent-deep) !important; }
       </div>
         <div class="mt-2 flex-shrink-0 align-items-center">
         <div class="sidebar-search">
-        <div id="quarto-search" class="" title="Search"></div>
+        <div id="quarto-search" class="" title="搜索"></div>
         </div>
         </div>
     <div class="sidebar-menu-container"> 
@@ -508,11 +561,12 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 <!-- margin-sidebar -->
     <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
         <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
-    <h2 id="toc-title">Table of contents</h2>
+    <h2 id="toc-title">目录</h2>
    
   <ul>
   <li><a href="#分数和票数分开算" id="toc-分数和票数分开算" class="nav-link active" data-scroll-target="#分数和票数分开算"><span class="header-section-number">2.1</span> 分数和票数分开算</a></li>
-  <li><a href="#何时撤下标记" id="toc-何时撤下标记" class="nav-link" data-scroll-target="#何时撤下标记"><span class="header-section-number">2.2</span> 何时撤下标记</a></li>
+  <li><a href="#没有确认票为什么也能通过核实" id="toc-没有确认票为什么也能通过核实" class="nav-link" data-scroll-target="#没有确认票为什么也能通过核实"><span class="header-section-number">2.2</span> 没有确认票，为什么也能通过核实？</a></li>
+  <li><a href="#何时撤下标记" id="toc-何时撤下标记" class="nav-link" data-scroll-target="#何时撤下标记"><span class="header-section-number">2.3</span> 何时撤下标记</a></li>
   </ul>
 </nav>
     </div>
@@ -606,14 +660,61 @@ code span.kw { color: var(--ia-accent-deep) !important; }
 </tr>
 </tbody>
 </table>
-<p>上报者本人投票，权重为零。当前实现仍会累计票数，确认还会触发续期。这一点在测试时尤其容易漏掉。</p>
-<p>分数低于 1 时，结果带有弱提示标记。分数低于 2、尚未确认过，或上次确认距今已超过两倍有效期时，结果还会标记为待核实。合并上报也会刷新上次确认时间，但不会增加确认票数。</p>
+<p>投票人的 <code>uid</code> 与首次上报留下的 <code>reporter_uid</code> 相同时，权重为零。票数仍然增加，确认票也会触发续期。08:04 的合并没有替换 <code>reporter_uid</code>。若第二位司机在 08:09 投票，仍按距离计分。</p>
+<p>每人对同一事件只有一次投票机会。<code>submit_verdict.py</code> 先在内存中计算新状态，仓储在一个事务里依次插入投票、更新事件、写 <code>VERDICT</code> 消息。若 <code>(event_id, uid)</code> 冲突，事务回滚，用例重新读取事件并返回 <code>duplicate=true</code>。因此重复提交一票不会多续一次期。</p>
 </section>
-<section id="何时撤下标记" class="level2" data-number="2.2">
-<h2 data-number="2.2" class="anchored" data-anchor-id="何时撤下标记"><span class="header-section-number">2.2</span> 何时撤下标记</h2>
-<p>累计收到至少三张否认票，且从未收到确认票，事件才会因否认转为 <code>REJECTED</code>。上例已经有一票确认，所以再来两票否认也不会触发这条规则。主动撤回转为 <code>RESOLVED</code>。合并上报保留原事件的 <code>ACTIVE</code> 状态，明细里才记录 <code>MERGED</code>。</p>
+<section id="没有确认票为什么也能通过核实" class="level2" data-number="2.2">
+<h2 data-number="2.2" class="anchored" data-anchor-id="没有确认票为什么也能通过核实"><span class="header-section-number">2.2</span> 没有确认票，为什么也能通过核实？</h2>
+<p>路线和明细瓦片给每条事件算两个标记。分数低于 1 时，<code>weak_expose</code> 为真。下列条件只要满足一项，<code>needs_verification</code> 就为真。</p>
+<ul>
+<li>分数低于 2。</li>
+<li><code>last_confirmed_at</code> 为空。</li>
+<li>距 <code>last_confirmed_at</code> 已超过该类型有效期的两倍。</li>
+</ul>
+<p>另看一组上报。四位司机在 08:00 至 08:03 每分钟各报一次相同位置的拥堵，后三次都合并。分数升到 2，<code>last_confirmed_at</code> 被刷新到 08:03，<code>confirm_count</code> 仍为 0。此时查询得到 <code>needs_verification=false</code>。合并和确认都会刷新时间，只有确认票会增加确认计数。</p>
+</section>
+<section id="何时撤下标记" class="level2" data-number="2.3">
+<h2 data-number="2.3" class="anchored" data-anchor-id="何时撤下标记"><span class="header-section-number">2.3</span> 何时撤下标记</h2>
+<p>新事件从 <code>ACTIVE</code> 开始。合并上报保留这个状态，<code>event_report.result</code> 和 <code>outbox.kind</code> 都写入 <code>MERGED</code>。在顺序处理的情况下，主表有三条退出路径。</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>触发操作</th>
+<th>条件</th>
+<th>主表状态</th>
+<th>消息类型</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>投否认票</td>
+<td><code>deny_count &gt;= 3</code> 且 <code>confirm_count == 0</code></td>
+<td><code>REJECTED</code></td>
+<td><code>VERDICT</code></td>
+</tr>
+<tr class="even">
+<td>撤回</td>
+<td>通过上报者编号检查</td>
+<td><code>RESOLVED</code></td>
+<td><code>RESOLVED</code></td>
+</tr>
+<tr class="odd">
+<td>后台扫描</td>
+<td><code>expire_at &lt;= now</code></td>
+<td><code>EXPIRED</code></td>
+<td><code>EXPIRED</code></td>
+</tr>
+</tbody>
+</table>
+<p>开头的时间表里已有一票确认，再来两票否认也不会关闭事件。四次上报的例子却没有确认票，即使三位否认者都在两公里外，合计只扣 0.6 分，第三票仍会让它变成 <code>REJECTED</code>。</p>
 <p>首次到期时间从观察时刻起算。合并或确认时，重新从处理时刻加上有效期，最晚到创建后的第七天。否认不续期。默认每 30 秒运行一次扫描，把到期的活跃行改为 <code>EXPIRED</code>，同时把这些编号写入消息表。</p>
-<p>08:39:01 查询路线，即使扫描还没运行，过期事件也已被时间条件滤掉。按编号查详情则仍可能看到 <code>ACTIVE</code>。判重查询也只检查状态，没有独立检查过期时间。这三处读取的是同一张表，判断条件各不相同。</p>
+<p>回到开头的例子。在 08:39:01 查路线或瓦片，即使扫描还没运行，时间条件也已滤掉这条记录。按编号查详情却仍可能看到 <code>ACTIVE</code>。判重还要看<a href="./03-h3.html">原始观察时间</a>，但不单独检查到期时间。投票也只检查状态，若此时有新用户确认，事件可能在扫描前续期，重新出现在路线中。</p>
 
 
 </section>
@@ -644,12 +745,12 @@ code span.kw { color: var(--ia-accent-deep) !important; }
       // flash "checked"
       button.classList.add('code-copy-button-checked');
       var currentTitle = button.getAttribute("title");
-      button.setAttribute("title", "Copied!");
+      button.setAttribute("title", "已复制");
       let tooltip;
       if (window.bootstrap) {
         button.setAttribute("data-bs-toggle", "tooltip");
         button.setAttribute("data-bs-placement", "left");
-        button.setAttribute("data-bs-title", "Copied!");
+        button.setAttribute("data-bs-title", "已复制");
         tooltip = new bootstrap.Tooltip(button, 
           { trigger: "manual", 
             customClass: "code-copy-button-tooltip",
@@ -1093,9 +1194,9 @@ code span.kw { color: var(--ia-accent-deep) !important; }
   });
   </script>
   <script type="application/javascript">
-  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  window.quartoScrollableRegionsLabels = {"code":"可滚动的代码","output":"可滚动的输出"};
   </script>
-<nav class="page-navigation" aria-label="Page">
+<nav class="page-navigation" aria-label="页面">
   <div class="nav-page nav-page-previous">
       <a href="./04-architecture.html" class="pagination-link" aria-label="一次上报怎样落库">
         <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-number">1</span>&nbsp; <span class="chapter-title">一次上报怎样落库</span></span>

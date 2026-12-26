@@ -3,6 +3,8 @@ project:
   output-dir: book
   resources: [resources, landing.html]
 
+lang: zh
+
 book:
   title: "事件的上报与消亡"
   subtitle: "交通事件从第一条报告到最后一次确认"

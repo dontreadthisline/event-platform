@@ -1,9 +1,22 @@
 # 上报、确认与查找 {#sec-api}
 
-在空的测试库中执行下列请求。第一步保存事件编号，第二步模拟另一位经过现场的用户确认，第三步查询经过该路段的路线。
+## 先确认服务连接的库
+
+按 [README 的首次初始化步骤](https://github.com/dontreadthisline/event-platform#首次初始化)新建空的 `eventplatform_demo`，启用 PostGIS 与 h3 扩展并运行迁移。如果已在 README 中启动服务，直接在另一终端发送下面的请求。若只建好了库，在仓库根目录这样启动。
 
 ```bash
-base=http://127.0.0.1:8300
+EVT_DATABASE_URL=postgresql://localhost:5432/eventplatform_demo \
+  uv run uvicorn event_platform.api.main:app --port 8300
+```
+
+省略连接配置时默认库是 `eventplatform`。集成测试另用 `eventplatform_test`，会删除并重建业务模式。三者应分开使用。
+
+## 从上报拿到路线上的标记
+
+先保存新事件编号，再让另一位用户在原地确认，最后查询经过该路段的路线。
+
+```bash
+base=http://localhost:8300
 response=$(curl -fsS "$base/v1/events" -H 'Content-Type: application/json' \
   -d '{"type_code":"JAM","lng":116.457,"lat":39.908,"uid":100,"road_segment_id":"east-17"}')
 id=$(printf '%s' "$response" | python3 -c 'import json,sys;print(json.load(sys.stdin)["event_id"])')
@@ -13,21 +26,33 @@ curl -fsS "$base/v1/route/events" -H 'Content-Type: application/json' \
   -d '{"segment_ids":["east-17"],"route":[[116.44,39.90],[116.48,39.91]],"corridor_m":600}'
 ```
 
-预期第一步创建一条分数为 0.5 的拥堵事件。确认位置与上报位置重合，权重为 1。第三步返回的点应带 `score=1.5` 和 `on_route=true`。再次发送完全相同的确认请求，在事件仍活跃时应得到 `duplicate=true`，分数保持不变。
+初次上报的 `merged` 应为 `false`，得分 0.5。确认位置与上报位置重合，权重为 1。查看路线返回的 `features[0].properties`，应能找到刚才保存的 `event_id`。其余关键字段如下。
 
-## 请求和返回值
+```json
+{
+  "score": 1.5,
+  "on_route": true,
+  "distance_m": 0.0,
+  "weak_expose": false,
+  "needs_verification": true
+}
+```
+
+`east-17` 命中路段编号，因此[直连查询](05-funnels.qmd)给出零距离。1.5 分已越过弱提示门槛，仍低于 2 分的[待核实门槛](01-lifecycle.qmd)。若只重发第二个请求，事件仍活跃时会返回 `duplicate=true`，分数保持不变。重跑整组命令则可能触发上报合并，第一步就会改变分数。
+
+## 请求和返回值 {.evt-api}
 
 | 请求 | 必填输入 | 要检查的响应 |
 |---|---|---|
 | POST /v1/events | type_code、lng、lat | 201，event_id、merged、score、expire_at |
-| POST /v1/events/{id}/verdicts | uid、verdict、lng、lat | duplicate、status、score |
-| GET /v1/events/{id} | 事件编号 | 当前详情，终态仍可查询 |
-| POST /v1/events/{id}/withdraw | uid | 状态变为 RESOLVED |
-| POST /v1/route/events | 非空字符串数组 segment_ids | GeoJSON 点，含 on_route、distance_m |
+| POST /v1/events/{event_id}/verdicts | uid、verdict、lng、lat | duplicate、status、score |
+| GET /v1/events/{event_id} | 事件编号 | 当前详情，终态仍可查询 |
+| POST /v1/events/{event_id}/withdraw | uid | 状态变为 RESOLVED |
+| POST /v1/route/events | segment_ids，至少含一个字符串 | GeoJSON 点，含 on_route、distance_m |
 | GET /v1/tiles/{z}/{x}/{y} | 层级和瓦片号 | 第 13 级起为点，更小层级为聚合多边形 |
 
-上报来源默认为 USER，也允许 MINED 和 PARTNER。方向码取 0 到 255。走廊参数为 0 到 5,000 米，传入路线时至少给两个经纬度对。服务能检查用户编号是否与已记录的上报者一致，调用方仍须验证身份来源。
+上报来源默认为 USER，也允许 MINED 和 PARTNER。方向码取 0 到 255。走廊参数为 0 到 5,000 米，传入路线时至少给两个经纬度对。撤回时，服务只在首次上报留有 `reporter_uid` 时比对用户编号。匿名上报会跳过这项检查。请求体中的 `uid` 由客户端传入，接入时需要另外验证身份。
 
 ## 常见失败
 
-参数错误或未知事件类型返回 422，找不到事件返回 404，终态上继续投票返回 409。已知上报者时，其他人尝试撤回会收到 400。可从 [OpenAPI 文件](https://dontreadthisline.github.io/event-platform/openapi.json) 查看字段约束，运行中的服务还提供 `/docs` 和 `/healthz`。
+请求体校验失败或未知事件类型返回 422，找不到事件返回 404，终态上继续投票返回 409。已知上报者时，其他人尝试撤回会收到 400。可从 [OpenAPI 文件](https://dontreadthisline.github.io/event-platform/openapi.json) 查看字段约束，运行中的服务还提供 `/docs` 和 `/healthz`。

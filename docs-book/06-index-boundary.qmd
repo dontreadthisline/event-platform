@@ -34,3 +34,9 @@ ORDER BY score DESC LIMIT 200;
 ```
 
 若取回的候选很少，排序仍可能很便宜。若换成大范围瓦片，返回的多边形虽少，参加聚合的点却很多。特别要检查瓦片判定里的 `geom::geometry` 转换。已有 GiST 建在 geography 列上，表达式不同，不能仅凭索引存在就断定这条查询用了它。应看实际计划里的 Index Cond 和 Filter。
+
+## 一张覆盖全城的瓦片
+
+[旧压测报告第 2.2 节](https://github.com/dontreadthisline/event-platform/blob/main/benchmark/report.md)记录过一张 z8 瓦片的执行计划。当时有 10 万条活跃事件，位图扫描遍历了这批记录，约 3.3 万条命中，再排序、分组。即使最后只画几个区域，也要先读完这些点，才能知道每个区域里有几起拥堵。
+
+那次单条 SQL 耗时 13.5 毫秒。[下一章](07-benchmark.qmd)中同档位复测的 200 并发请求，中位延迟却有 3,426 毫秒。前者只计一次数据库执行，后者还要等连接、等其他查询让出处理器，并把结果送回客户端。两个数字不能直接相减来估算排队时间。核对今天的实现时，应从 `PgEventRepository.tile_aggregate` 取出实际 SQL，固定 `z/x/y` 和数据快照，重新查看计划。

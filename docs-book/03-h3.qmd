@@ -1,99 +1,70 @@
-# 隔着格线的两次上报 {#sec-h3}
+# 空间编码与上报合并 {#sec-h3}
 
-相距十米的两辆车可能刚好位于相邻格子。若只查上报位置所在的一个格子，同一路口容易多出两个事件。把候选扩展到一圈邻格能找回这类记录，代价是也可能把平行道路上的事算到一起。
+两次上报相距约 222 米，分别来自主路 S 和辅路 T。距离、方向和路段编号中，哪一项会阻止合并？在当前实现中，三者都没有直接参与合并判断。要预测事件编号是否相同，需要知道类型、格号、观察时刻和查询时的状态。
 
+## 从经纬度到邻域 {#把坐标变成可检索的候选集}
 
-```{=html}
-<svg viewBox="0 0 700 210" style="display:block;max-width:660px;margin:10px auto 6px;" role="img" aria-label="方形与六边形邻域对比">
-  <g transform="translate(110 100)">
-    <rect x="-22" y="-22" width="44" height="44" fill="#0e6b5c"/>
-    <g fill="#eef4f2" stroke="#0e6b5c" stroke-width="1.2">
-      <rect x="26" y="-22" width="44" height="44"/><rect x="-70" y="-22" width="44" height="44"/>
-      <rect x="-22" y="26" width="44" height="44"/><rect x="-22" y="-70" width="44" height="44"/>
-      <rect x="26" y="26" width="44" height="44"/><rect x="-70" y="26" width="44" height="44"/>
-      <rect x="26" y="-70" width="44" height="44"/><rect x="-70" y="-70" width="44" height="44"/>
-    </g>
-  </g>
-  <text x="110" y="185" text-anchor="middle" font-size="12" fill="#1c2b2d" font-family="'Kaiti SC','STKaiti',KaiTi,serif">正方形：8 邻，两种距离</text>
-  <text x="110" y="202" text-anchor="middle" font-size="10" fill="#9aa8a9" font-family="ui-monospace,Menlo,monospace">边 1 · 对角 √2 ≈ 1.41</text>
-  <g transform="translate(420 100)">
-    <polygon points="0,-26 22.5,-13 22.5,13 0,26 -22.5,13 -22.5,-13" fill="#0e6b5c"/>
-    <g fill="#eef4f2" stroke="#0e6b5c" stroke-width="1.2">
-      <polygon points="45,-26 67.5,-13 67.5,13 45,26 22.5,13 22.5,-13"/>
-      <polygon points="22.5,-65 45,-52 45,-26 22.5,-13 0,-26 0,-52"/>
-      <polygon points="-22.5,-65 0,-52 0,-26 -22.5,-13 -45,-26 -45,-52"/>
-      <polygon points="-45,-26 -22.5,-13 -22.5,13 -45,26 -67.5,13 -67.5,-13"/>
-      <polygon points="-22.5,13 0,26 0,52 -22.5,65 -45,52 -45,26"/>
-      <polygon points="22.5,13 45,26 45,52 22.5,65 0,52 0,26"/>
-    </g>
-  </g>
-  <text x="420" y="185" text-anchor="middle" font-size="12" fill="#1c2b2d" font-family="'Kaiti SC','STKaiti',KaiTi,serif">六边形：6 邻，等距 √3·r</text>
-  <text x="420" y="202" text-anchor="middle" font-size="10" fill="#9aa8a9" font-family="ui-monospace,Menlo,monospace">平面正六边形示意</text>
-  <text x="265" y="100" text-anchor="middle" font-size="13" fill="#5f7072" font-family="'Kaiti SC','STKaiti',KaiTi,serif">vs</text>
-</svg>
-```
-
-## 把坐标变成可检索的候选集
-
-H3 用分辨率和格子编号标识地球表面的一小块区域。普通六边形格子有六个共边邻居，中心加一圈通常得到七个格子。五边形附近邻居数量会变化，因此代码直接使用邻域函数的返回集合。
-
-服务接收 `(lng, lat)`。`H3PyProvider.cell` 调用 [h3-py 的索引函数](https://h3geo.org/docs/api/indexing/) 时要交换次序，传入 `(lat, lng, resolution)`。函数返回十六进制文本，数据库的 `h3_res9` 列则用 `bigint`。取 `tests/test_domain.py` 里的格号，可以单独检查这一步转换。
-
-```python
-cell = "8931aa475cbffff"
-key = int(cell, 16)
-assert key == 617866867533152255
-assert f"{key:x}" == cell
-```
-
-求邻域时，`disk` 把整数还原为文本交给 `grid_disk`，再把结果逐个转回整数，供 SQL 的 `ANY` 比较。对 08:04 的拥堵上报，默认的 `MergePolicy` 给出了以下查询条件。
-
-1. 将经纬度映射到分辨率 9 的格子，求一圈邻域。
-2. 在这些编号中查找类型同为 `JAM`、状态为 `ACTIVE` 的行。
-3. 将原始观察时间限定在 07:54 到 08:14，两个端点都包含。时间窗以新观察时间为中心，允许乱序到达。
-4. 按创建时间倒排，只取第一条。没有命中就新建事件。
-
-假设 08:00 和 08:02 各有一条满足条件的记录，早一条的位置离司机更近。只要 08:02 那条创建得更晚，查询仍会选它。路段编号、行驶方向和精确米数都没有参加这次排序。把一圈邻域理解成固定半径，会错误估计高架桥上下两起事故被合并的风险。
-
-## 原观察时间不会随合并更新
-
-08:00 的记录在 08:09 收到追加上报。08:18 又来一条，距上一次只有 9 分钟，但距原始观察已过去 18 分钟。合并刷新了过期时间，却没有改写原始观察时间。若附近没有其他候选，这次会新建事件。
-
-## 为什么还保存分辨率 8
-
-道路周边查询会同时检索分辨率 9 和 8 的邻域。较粗的格子能覆盖更多位置。聚合瓦片则使用分辨率 9 编号的逻辑父格，把不同细格的计数相加。这两种操作的几何含义有差别。
-
+记 $H_r(p)$ 为点 $p$ 在 H3 分辨率 $r$ 下的编码，$D_1(h)$ 为格 $h$ 自身及与它相邻的单元。`H3PyProvider.cell` 接受经度、纬度，调用 `latlng_to_cell` 时交换成纬度、经度，将返回的十六进制串按基数 16 转为整数。数据库里两个格号都是 `bigint`。展示时再转回十六进制，避免读者把十进制整数误作字符串格号。
 
 ```{=html}
-<svg viewBox="0 0 700 245" style="display:block;max-width:660px;margin:10px auto 6px;" role="img" aria-label="孔径七剖分">
-  <g transform="translate(180 112)">
-    <polygon points="0,-76 65.8,-38 65.8,38 0,76 -65.8,38 -65.8,-38" fill="none" stroke="#234f3c" stroke-width="2" stroke-dasharray="6 4"/>
-    <g fill="#d7e4da" stroke="#2f6b52" stroke-width="1.2">
-      <polygon points="0,-28.7 24.9,-14.4 24.9,14.4 0,28.7 -24.9,14.4 -24.9,-14.4" fill="#2f6b52" fill-opacity=".55"/>
-      <polygon points="49.8,-28.7 74.6,-14.4 74.6,14.4 49.8,28.7 24.9,14.4 24.9,-14.4"/>
-      <polygon points="24.9,-71.8 49.8,-57.5 49.8,-28.7 24.9,-14.4 0,-28.7 0,-57.5"/>
-      <polygon points="-24.9,-71.8 0,-57.5 0,-28.7 -24.9,-14.4 -49.8,-28.7 -49.8,-57.5"/>
-      <polygon points="-49.8,-28.7 -24.9,-14.4 -24.9,14.4 -49.8,28.7 -74.6,14.4 -74.6,-14.4"/>
-      <polygon points="-24.9,14.4 0,28.7 0,57.5 -24.9,71.8 -49.8,57.5 -49.8,28.7"/>
-      <polygon points="24.9,14.4 49.8,28.7 49.8,57.5 24.9,71.8 0,57.5 0,28.7"/>
-    </g>
-  </g>
-  <text x="180" y="225" text-anchor="middle" font-size="12.5" fill="#1c2b2d" font-family="'Kaiti SC','STKaiti',KaiTi,serif">六边形：一变七（中央 + 环绕六）</text>
-  <text x="180" y="241" text-anchor="middle" font-size="10" fill="#9aa8a9" font-family="ui-monospace,Menlo,monospace">子格边长 = 父格 / √7 · 外缘略微越出虚线父界</text>
-  <g transform="translate(500 112)">
-    <polygon points="0,-60 57.1,-18.5 35.3,48.5 -35.3,48.5 -57.1,-18.5" fill="none" stroke="#7e2b1f" stroke-width="2" stroke-dasharray="6 4"/>
-    <polygon points="0,-23 21.9,-7.1 13.5,18.6 -13.5,18.6 -21.9,-7.1" fill="#c2410c" fill-opacity=".35" stroke="#c2410c" stroke-width="1.6"/>
-    <g fill="#f2ddd3" stroke="#c2410c" stroke-width="1.1" fill-opacity=".6">
-      <polygon points="0,-73.8 26.7,-58.4 26.7,-27.6 0,-12.2 -26.7,-27.6 -26.7,-58.4"/>
-      <polygon points="40.9,-44.1 67.6,-28.7 67.6,2.1 40.9,17.5 14.2,2.1 14.2,-28.7"/>
-      <polygon points="25.3,4 51.9,19.4 51.9,50.2 25.3,65.6 -1.4,50.2 -1.4,19.4"/>
-      <polygon points="-25.3,4 1.4,19.4 1.4,50.2 -25.3,65.6 -51.9,50.2 -51.9,19.4"/>
-      <polygon points="-40.9,-44.1 -14.2,-28.7 -14.2,2.1 -40.9,17.5 -67.6,2.1 -67.6,-28.7"/>
-    </g>
-  </g>
-  <text x="500" y="225" text-anchor="middle" font-size="12.5" fill="#1c2b2d" font-family="'Kaiti SC','STKaiti',KaiTi,serif">五边形：一变六</text>
-  <text x="500" y="241" text-anchor="middle" font-size="10" fill="#9aa8a9" font-family="ui-monospace,Menlo,monospace">中心子格仍为五边形，其余五格为六边形</text>
+<figure class="plate">
+<svg viewBox="0 0 440 291" role="img" aria-label="赤道附近的实际 H3 边界。A 位于中心格，B 在一环内，C 在一环外。">
+<g transform="translate(37 45) scale(.77)" stroke="#517963" stroke-width="1.6" fill="#dfe9df">
+<path d="M172 67L183 -6 133 -45 71 -12 60 60 110 100Z"/>
+<path d="M98 172L110 100 60 60 -2 93 -14 166 37 205Z"/>
+<path d="M137 284L149 212 98 172 37 205 25 278 75 317Z"/>
+<path d="M249 291L260 218 210 179 149 212 137 284 187 324Z"/>
+<path d="M322 185L334 113 284 73 222 106 210 179 260 218Z"/>
+<path d="M284 73L295 1 245 -39 183 -6 172 67 222 106Z"/>
+<path fill="#eedfb8" d="M210 179L222 106 172 67 110 100 98 172 149 212Z"/>
+</g>
+<path d="M15 172H423" stroke="#35567f" stroke-dasharray="5 4"/>
+<g fill="#a63a2a"><circle cx="195.62" cy="172" r="5"/><circle cx="263.38" cy="172" r="5"/><circle cx="297.26" cy="172" r="5"/></g>
+<text x="184" y="158">A</text><text x="263" y="158">B</text><text x="307" y="158">C</text><text x="392" y="160" fill="#35567f">赤道</text>
+<text x="363" y="52">分辨率 9</text><text x="363" y="79" fill="#2f6b52">一环邻域</text>
+<path d="M330 243h68m-68 -5v10m68 -10v10" stroke="#2f2a1d" fill="none"/><text x="364" y="268">0.002°</text>
 </svg>
+<figcaption><b>图 3.1</b>以 A 为中心计算的一环。格线来自 h3-py 4.5.1 的顶点，经纬度等比例绘制，北向上。三点纬度均为 0°，经度依次为 0°、0.002°、0.003°。</figcaption>
+</figure>
 ```
 
-H3 的相邻层级有旋转，细格的几何边缘未必完全落在逻辑父格内。因此，直接把一个坐标编码到分辨率 8，与先编码到 9 再求父格，在边界处可能得到不同答案。上报时两个分辨率分别由坐标计算，[瓦片分组](02-tiles.qmd)则由数据库将 `h3_res9` 转成 `h3index`，调用 `h3_cell_to_parent` 归并，再将父格作为文本传回应用。
+A 所在格为 `89754e64993ffff`。本例一环共七格，含 B 所在的 `89754e64d2fffff`，不含 C 所在的 `89754e64d27ffff`。一环规定的是邻接步数。即使位移保持不变，平移起点也可能改变跨越的格数。不能由此例反推统一的米制半径。
+
+## 候选条件和时间窗 {#原观察时间不会随合并更新}
+
+对新报告 $q$，以它的观察时刻 $o_q$ 为中心，在活动事件中搜索。设 $p_i$ 为首报点，$k_i$ 为类型代码，时差单位为分钟。候选 $i$ 还须同时满足
+
+$$
+\begin{aligned}
+k_i&=k_q,\\
+H_9(p_i)&\in D_1(H_9(p_q)),\\
+|o_i-o_q|&\le 10.
+\end{aligned}
+$$
+
+`BETWEEN` 含两个端点，乱序到达的观察也能命中。SQL 按建档时刻降序取一行，同一建档时刻没有第二排序键。最早的观察、距离最近的点和分数最高的点都没有优先权。除了上述条件和活动状态，查询没有再检查期限、路段、方向或精确距离。
+
+| 观察时刻 | 点与路段 | 与已有首报的时差 | 结果 |
+|---|---|---|---|
+| 12:00 | A，S | 无 | 新建事件 1 |
+| 12:08 | B，T | 8 分钟 | 并入 1，保留 A 和 S |
+| 12:10 | B，T | 10 分钟 | 仍并入 1 |
+| 12:11 | B，T | 11 分钟 | 新建事件 2 |
+
+这里假设同类、按表中顺序即时提交，编号仅作示意。最后两份报告只隔一分钟，却产生不同结果。原因是合并写回了续期时刻，判重所读的 `occurred_at` 始终为 12:00。若随后补交一份在 12:09 观察到的 B 点报告，两条事件都满足窗口，后建档的事件 2 优先。
+
+固定一环的编码与参数数量有常数上界。数据库仍须从格号、类型匹配的行中筛选时窗。若同一区域积累 $m$ 个同类活动事件，现有联合索引不按建档时间排列，最坏情况下仍需检查这 $m$ 行。`LIMIT 1` 只限制返回行数。
+
+## 直接编码与父格 {#为什么还保存分辨率-8}
+
+新建时分别计算 $H_9(p)$ 和 $H_8(p)$。路线用两列扩大候选集，瓦片却从分辨率 9 的格号沿层级关系取父格。几何边界与层级归属在边缘处可能不一致。用 $p=(0.0002°,0°)$ 复算可得
+
+| 运算 | 格号 |
+|---|---|
+| 直接编码到 9 | `89754e64d2fffff` |
+| 将上述格号上溯到 8 | `88754e64d3fffff` |
+| 直接编码到 8 | `88754e6499fffff` |
+
+若用父格批量回填 `h3_res8`，会改变[路线候选](05-funnels.qmd)。若用已存的 `h3_res8` 替换瓦片中的父格函数，又会改变[瓦片分组](02-tiles.qmd)。对账时必须同时说明坐标、分辨率和取格操作。
+
+**源码核对**　[默认合并策略](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/src/event_platform/domain/verdict.py) · [H3 适配器](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/src/event_platform/infrastructure/h3_provider.py) · [候选查询](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/src/event_platform/infrastructure/pg_repositories.py)

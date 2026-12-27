@@ -1,57 +1,67 @@
-# 把上千个点放进一张瓦片 {#sec-tiles}
+# 瓦片范围与分层聚合 {#sec-tiles}
 
-从街口缩小到全城，屏幕能同时容纳的标记数量没有增加。服务在第 13 级切换表示方式。街道层级返回具体事件，城市层级把事件合并成带有数量和类型分布的区域。
+地图在缩放层级 12 显示一个计数为 4 的格子。放大一级后，同一屏幕只看见两个点。要判断有没有漏数，需要先固定地理范围和查询时刻，再比较两种响应。放大后的一张子瓦片只覆盖原瓦片的四分之一，响应还有独立的行数限制。
 
+## 瓦片坐标与查询范围 {#从瓦片编号找到查询范围}
+
+`GET /v1/tiles/{z}/{x}/{y}` 采用 XYZ 编号。层级 $z$ 将世界沿两个方向各分成 $n=2^z$ 份，列号向东增加，行号向南增加。对 Web Mercator 表示范围内的点，设经度 $\lambda$ 和纬度 $\varphi$ 用弧度表示，忽略最外侧边界，可按下式核对所在瓦片。
+
+$$
+\begin{aligned}
+x &= \left\lfloor n\,(\lambda+\pi)/(2\pi)\right\rfloor,\\
+y &= \left\lfloor n\,(1-\operatorname{asinh}(\tan\varphi)/\pi)/2\right\rfloor.
+\end{aligned}
+$$
+
+例如 $(0.005°,0.001°)$ 在 $z=12$ 时落入 $(2048,2047)$，在 $z=13$ 时落入 $(4096,4095)$。服务端用 `ST_TileEnvelope` 反求投影矩形，再用 `ST_Transform` 转到 4326，与 `geom::geometry` 做 `&&` 包围盒相交测试。这里存的是点，查询的是轴对齐矩形。换成折线或任意多边形时，包围盒相交只给出候选。
+
+`&&` 允许边界相接。恰在赤道的点可能同时出现在南北两张瓦片中。客户端用向下取整给点分配唯一编号，并不能改变这条 SQL 的边界语义。
+
+## 先筛点再分组 {#先裁范围后做统计}
+
+| 缩放层级 | 输出几何 | 分组或截断 |
+|---|---|---|
+| 0 至 6 | Polygon | 分辨率 4 的父格 |
+| 7 至 9 | Polygon | 分辨率 6 的父格 |
+| 10 至 12 | Polygon | 分辨率 8 的父格 |
+| 13 至 22 | Point | 分数降序，最多 500 条 |
+
+设 $T$ 为瓦片，$V$ 为此刻可见的事件，$P_r$ 为取分辨率 $r$ 父格的操作。对格 $h$ 和类型 $k$，数据库先计算
+
+$$
+\begin{aligned}
+V_T &= \{i\in V:p_i\in T\},\\
+h_i &= P_r(H_9(p_i)),\\
+n_{T,h,k} &= \sum_{i\in V_T}\mathbf{1}_{h_i=h}\,\mathbf{1}_{k_i=k}.
+\end{aligned}
+$$
+
+第二次分组按格汇总，`types` 保存各类型的正计数，`n` 为其和。首报和三次并入仍只贡献一个事件。聚合查询没有 500 行上限。设通过范围和时间条件的点有 $M$ 个，至少要对这 $M$ 个点计算归属。哈希聚合在内存足够时预期线性，排序聚合可能需要 $O(M\log M)$ 次比较。传给客户端的要素数只反映非空格数。
+
+## 跨瓦片格的局部计数 {#同一格为什么会有两个数}
 
 ```{=html}
-<svg viewBox="0 0 700 240" style="display:block;max-width:660px;margin:10px auto 6px;" role="img" aria-label="瓦片金字塔">
-  <defs><marker id="ar2" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#0e6b5c"/></marker></defs>
-  <g stroke="#0e6b5c" stroke-width="1.5" fill="#eef4f2">
-    <rect x="40" y="70" width="130" height="130"/>
-    <g fill="#faf9f6"><rect x="260" y="70" width="65" height="65"/><rect x="325" y="70" width="65" height="65"/><rect x="260" y="135" width="65" height="65"/><rect x="325" y="135" width="65" height="65"/></g>
-    <g fill="none" stroke-width="1"><rect x="490" y="70" width="32.5" height="32.5"/><rect x="522.5" y="70" width="32.5" height="32.5"/><rect x="490" y="102.5" width="32.5" height="32.5"/><rect x="522.5" y="102.5" width="32.5" height="32.5"/><rect x="490" y="135" width="32.5" height="32.5"/><rect x="522.5" y="135" width="32.5" height="32.5"/><rect x="490" y="167.5" width="32.5" height="32.5"/><rect x="522.5" y="167.5" width="32.5" height="32.5"/><rect x="555" y="70" width="32.5" height="32.5"/><rect x="555" y="102.5" width="32.5" height="32.5"/><rect x="555" y="135" width="32.5" height="32.5"/><rect x="555" y="167.5" width="32.5" height="32.5"/><rect x="587.5" y="70" width="32.5" height="32.5"/><rect x="587.5" y="102.5" width="32.5" height="32.5"/><rect x="587.5" y="135" width="32.5" height="32.5"/><rect x="587.5" y="167.5" width="32.5" height="32.5"/></g>
-  </g>
-  <g font-family="ui-monospace,Menlo,monospace" font-size="11" fill="#5f7072" text-anchor="middle">
-    <text x="105" y="60">z=0</text><text x="325" y="60">z=1</text><text x="538" y="60">z=2</text>
-  </g>
-  <path d="M190 135 H 245" stroke="#0e6b5c" stroke-width="1.4" marker-end="url(#ar2)" fill="none"/>
-  <path d="M410 135 H 475" stroke="#0e6b5c" stroke-width="1.4" marker-end="url(#ar2)" fill="none"/>
-  <g font-family="ui-monospace,Menlo,monospace" font-size="9.5" fill="#5f7072" text-anchor="middle">
-    <text x="105" y="135">2⁰ × 2⁰</text><text x="325" y="135">2¹ × 2¹</text><text x="538" y="145">2² × 2²</text>
-  </g>
-  <text x="350" y="228" text-anchor="middle" font-size="11.5" fill="#5f7072" font-family="'Kaiti SC','STKaiti',KaiTi,serif">每加一级每张切四张——三个整数 (z, x, y) 编址全球 2ᶻ×2ᶻ 张瓦片</text>
+<figure class="plate">
+<svg viewBox="0 0 450 229" role="img" aria-label="同一格横跨两张瓦片，左边两个拥堵点，右边一个拥堵和一个事故。各自返回计数二。">
+<path d="M10 6H440V169H10Z" fill="none" stroke="#b7ab8a"/>
+<path d="M225 10L342 47V128L225 165 108 128V47Z" fill="#dfe9df" stroke="#2f6b52" stroke-width="1.5"/>
+<path d="M225 0V176" stroke="#35567f" stroke-width="2" stroke-dasharray="5 3"/>
+<g fill="#a63a2a"><circle cx="141" cy="81" r="6"/><circle cx="193" cy="106" r="6"/><circle cx="263" cy="65" r="6"/></g>
+<path d="M303 102l8 8 -8 8 -8 -8Z" fill="#35567f"/>
+<text x="52" y="34">瓦片甲</text><text x="398" y="34">瓦片乙</text>
+<text x="112" y="198">拥堵 2</text><text x="338" y="198">拥堵 1 · 事故 1</text>
+<text x="112" y="222">n = 2</text><text x="338" y="222">n = 2</text>
 </svg>
+<figcaption><b>图 5.1</b>示意数据，假定四个不同事件属于同一父格，均未压线。虚线为瓦片边界，圆点为拥堵，菱形为事故。两次查询绘制整格，统计各自范围内的点。</figcaption>
+</figure>
 ```
 
-## 从瓦片编号找到查询范围
+图中任取一侧的 `n` 都会少算一半。若正好有点压线，直接相加又可能多算。聚合要素只带 `n` 和 `types`，没有格号或事件编号，客户端无法从两个计数恢复交集。若业务需要稳定的整格统计，可改为按格号请求整格并附带统计时刻。若只需拼接明细，应按 `event_id` 去重并检查 500 条截断。
 
-每放大一级，一张瓦片分成四张。第 $z$ 级的横向和纵向各有 $2^z$ 个编号。给定经度 $\lambda$ 和纬度 $\varphi$，横向按经度等分，纵向先投影到墨卡托平面，再从北往南编号。
+## 几何输出的检查
 
-$$
-x = \left\lfloor \frac{\lambda + 180^{\circ}}{360^{\circ}} \cdot 2^{z} \right\rfloor
-\qquad
-y = \left\lfloor \frac{1 - \ln(\tan\varphi + \sec\varphi)/\pi}{2} \cdot 2^{z} \right\rfloor
-$$
+应用用 h3-py 从父格号求完整边界，交换纬经顺序后作为 Polygon 的外环。`_cell_to_ring` 对异常或不足三个顶点返回空列表，调用方跳过该格。另一个独立问题是线性环应首尾相同。第七讲的样本得到六个顶点，最后一点与第一点不同，当前函数没有追加首点。严格校验器可能拒绝这一 Polygon。
 
-计算三角函数时使用弧度。投影在两极发散，因此纬度要限制在正负 $\arctan(\sinh \pi)$，约为 85.0511°。同一层的方格在图上等大，在地面覆盖的面积却随纬度增高而减小。
+回归检查应分别断言类型计数之和等于 `n`、输出格数与有效分组数一致、各外环首尾相同且至少含四个位置。最后一项在当前样本上会失败。不能根据宽松渲染器画出了多边形就推断数据已经闭环。
 
-查询沿相反方向进行。客户端给出三个整数，PostGIS 的 `ST_TileEnvelope` 计算投影矩形，`ST_Transform` 把它转到 4326 坐标系，再用包围盒筛选瓦片内的有效事件点。
-
-## 先裁范围，后做统计
-
-| 缩放级别 | 服务端处理 | 输出 |
-|---|---|---|
-| 0 至 6 | H3 父格分辨率 4 | 多边形 |
-| 7 至 9 | 父格分辨率 6 | 多边形 |
-| 10 至 12 | 父格分辨率 8 | 多边形 |
-| 13 至 22 | 按分数降序取最多 500 条 | 点 |
-
-聚合查询先按父格与类型分组计数，再按父格汇总总数和各类型的数量。假设一格中有两处拥堵、一起事故，属性便是 `n=3` 和 `types={"JAM":2,"ACCIDENT":1}`。应用根据格号求边界，并将 H3 的纬经顺序转换为 GeoJSON 的经纬顺序。
-
-## 同一格为什么会有两个数？
-
-假设这个父格横跨两张瓦片，两处拥堵在西侧，事故在东侧，三个点都离开瓦片边线。西侧响应给出 `n=2`，东侧给出 `n=1`，两边画出的却是同一块完整的父格。若直接用后一块覆盖前一块，数量就随请求返回的顺序变化。
-
-聚合结果只带总数和类型分布，没有父格编号。若客户端要跨瓦片汇总，需要先约定稳定的格号和边界点归属。放大到第 13 级后还要考虑 500 条上限，不能用点的数量反推上一层的总数。
-
-边界还有一个实现细节。`_cell_to_ring` 将 h3-py 给出的顶点逐个换序，没有显式把首点追加到末尾。对要求多边形首尾坐标相同的客户端，应检查返回环是否闭合。若求边界时抛出异常，应用会跳过该格。
+**源码核对**　[层级选择与要素构造](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/src/event_platform/application/query_tiles.py) · [瓦片查询](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/src/event_platform/infrastructure/pg_repositories.py) · [GeoJSON 线性环规范](https://www.rfc-editor.org/rfc/rfc7946.html#section-3.1.6)

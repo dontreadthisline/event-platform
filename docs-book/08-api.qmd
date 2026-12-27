@@ -1,58 +1,116 @@
-# 上报、确认与查找 {#sec-api}
+# 接口契约与回归验证 {#sec-api}
 
-## 先确认服务连接的库
+客户端拿到 `201` 后，需要决定是新增一个标记，还是刷新地图中已有的标记。两种写入都返回同一状态码，应读取 `merged`，用 `event_id` 关联后续请求。下面把导读的两份报告送入独立测试环境，依次检查挂接路段、重投与撤回。预期结果由接口和仓储代码推导。
 
-按 [README 的首次初始化步骤](https://github.com/dontreadthisline/event-platform#首次初始化)新建空的 `eventplatform_demo`，启用 PostGIS 与 h3 扩展并运行迁移。如果已在 README 中启动服务，直接在另一终端发送下面的请求。若只建好了库，在仓库根目录这样启动。
+## 测试环境与时钟 {#先确认服务连接的库}
+
+为本例准备空的 PostgreSQL 实验库。先启用 PostGIS 和提供 `h3index`、`h3_cell_to_parent` 的 h3 扩展，再在空库应用一次 `migrations/001_init.sql`。将 `EVT_DATABASE_URL` 设为该库的连接串。启动前可在目标库执行下面的检查。
+
+```sql
+SELECT current_database(), current_user;
+SELECT extname, extversion FROM pg_extension
+WHERE extname IN ('postgis', 'h3');
+SELECT code, default_ttl FROM evt.event_type WHERE code = 'JAM';
+SELECT count(*) FROM evt.event;
+```
+
+应查到两个扩展、30 分钟的拥堵期限和零条事件。集成测试装配会删除并重建 `evt` 模式，不可指向需要保留数据的库。应用启动时会记录数据库连接配置，实验请用隔离凭据并限制日志访问。
 
 ```bash
-EVT_DATABASE_URL=postgresql://localhost:5432/eventplatform_demo \
-  uv run uvicorn event_platform.api.main:app --port 8300
+uv run --frozen uvicorn event_platform.api.main:app --workers 1
 ```
 
-省略连接配置时默认库是 `eventplatform`。集成测试另用 `eventplatform_test`，会删除并重建业务模式。三者应分开使用。
+设 `EVENT_BASE_URL` 为该测试服务的根地址，不含 `/v1`。`GET /healthz` 固定返回 `{"status":"ok"}`，没有执行查库操作。目录在启动时载入，修改类型期限后需重新装载。以下示例省略 `occurred_at`，两次上报在十分钟内完成。若自行传入时间，建议显式标明 UTC 偏移。接口会把无时区的时间直接当作 UTC，重放多天前的记录会影响可见性。
 
-## 从上报拿到路线上的标记
+## 按编号核对写入和查询 {#从上报拿到路线上的标记}
 
-先保存新事件编号，再让另一位用户在原地确认，最后查询经过该路段的路线。
+将下面两段 Python 顺序放入同一脚本，在仓库的开发环境中运行。每次从新的空实验库开始。先把 A 和 B 分别挂到 S 和 T，再用两条路线请求核对合并留下的位置。
 
-```bash
-base=http://localhost:8300
-response=$(curl -fsS "$base/v1/events" -H 'Content-Type: application/json' \
-  -d '{"type_code":"JAM","lng":116.457,"lat":39.908,"uid":100,"road_segment_id":"east-17"}')
-id=$(printf '%s' "$response" | python3 -c 'import json,sys;print(json.load(sys.stdin)["event_id"])')
-curl -fsS "$base/v1/events/$id/verdicts" -H 'Content-Type: application/json' \
-  -d '{"uid":200,"verdict":"CONFIRM","lng":116.457,"lat":39.908}'
-curl -fsS "$base/v1/route/events" -H 'Content-Type: application/json' \
-  -d '{"segment_ids":["east-17"],"route":[[116.44,39.90],[116.48,39.91]],"corridor_m":600}'
+```python
+import os
+import httpx
+
+client = httpx.Client(base_url=os.environ["EVENT_BASE_URL"], timeout=10)
+
+def post(path, body, expected=200):
+    response = client.post("/v1/" + path, json=body)
+    assert response.status_code == expected, response.status_code
+    return response.json()
+
+def route(segment, **kwargs):
+    body = {"segment_ids": [segment], **kwargs}
+    return post("route/events", body)["features"]
+
+a = dict(type_code="JAM", lng=0, lat=0, uid=101, road_segment_id="S")
+b = dict(a, lng=0.002, uid=102, road_segment_id="T")
+first = post("events", a, 201)
+second = post("events", b, 201)
+eid = first["event_id"]
+assert not first["merged"] and second["merged"]
+assert second["event_id"] == eid and second["score"] == 1
+assert route("T") == []
+direct, = route("S")
+assert direct["properties"]["event_id"] == eid
+assert direct["properties"]["on_route"]
+assert direct["geometry"]["coordinates"] == [0, 0]
 ```
 
-初次上报的 `merged` 应为 `false`，得分 0.5。确认位置与上报位置重合，权重为 1。查看路线返回的 `features[0].properties`，应能找到刚才保存的 `event_id`。其余关键字段如下。
+现在给 T 加一条经过 A 的合成折线，专门检查周边分支。两点重合时，周边的实际距离也可以为零。随后让第三人确认两次，检查第二次是否又加了一票。最后由首报者撤回。
 
-```json
-{
-  "score": 1.5,
-  "on_route": true,
-  "distance_m": 0.0,
-  "weak_expose": false,
-  "needs_verification": true
-}
+```python
+near, = route("T", route=[[0, 0], [0.01, 0]], corridor_m=200)
+props = near["properties"]
+assert props["event_id"] == eid and not props["on_route"]
+assert props["distance_m"] == 0
+
+path = f"events/{eid}"
+vote = dict(uid=103, verdict="CONFIRM", lng=0, lat=0)
+assert not post(path + "/verdicts", vote)["duplicate"]
+assert post(path + "/verdicts", vote)["duplicate"]
+detail = client.get("/v1/" + path).raise_for_status().json()
+assert (detail["report_count"], detail["confirm_count"]) == (1, 1)
+assert detail["score"] == 2 and not detail["needs_verification"]
+assert detail["distance_m"] == -1
+
+post(path + "/withdraw", {"uid": 102}, 400)
+result = post(path + "/withdraw", {"uid": 101})
+assert result["status"] == "RESOLVED"
+assert route("S") == []
+assert client.get("/v1/" + path).json()["status"] == "RESOLVED"
+post(path + "/verdicts", vote, 409)
+client.close()
 ```
 
-`east-17` 命中路段编号，因此[直连查询](05-funnels.qmd)给出零距离。1.5 分已越过弱提示门槛，仍低于 2 分的[待核实门槛](01-lifecycle.qmd)。若只重发第二个请求，事件仍活跃时会返回 `duplicate=true`，分数保持不变。重跑整组命令则可能触发上报合并，第一步就会改变分数。
+首报者仍为 101。102 的报告虽已并入，却没有取得撤回权限。撤回前重复投票触发唯一约束，事务回滚后用例重新读取事件，返回 `duplicate=true`。撤回后再提交原票，领域方法先遇到终态，尚未执行插票就已返回冲突。重复请求的结果取决于事件当时的状态。
 
-## 请求和返回值 {.evt-api}
+## 请求约束与返回结构 {#请求和返回值}
 
-| 请求 | 必填输入 | 要检查的响应 |
+以下业务路径均以 `/v1` 开头。完整字段见[已发布的 OpenAPI](https://dontreadthisline.github.io/event-platform/openapi.json)。路线的要素属性在代码中逐项组装，契约里的通用对象类型没有写出所有约束。
+
+| 方法与路径 | 输入约束 | 成功响应 |
 |---|---|---|
-| POST /v1/events | type_code、lng、lat | 201，event_id、merged、score、expire_at |
-| POST /v1/events/{event_id}/verdicts | uid、verdict、lng、lat | duplicate、status、score |
-| GET /v1/events/{event_id} | 事件编号 | 当前详情，终态仍可查询 |
-| POST /v1/events/{event_id}/withdraw | uid | 状态变为 RESOLVED |
-| POST /v1/route/events | segment_ids，至少含一个字符串 | GeoJSON 点，含 on_route、distance_m |
-| GET /v1/tiles/{z}/{x}/{y} | 层级和瓦片号 | 第 13 级起为点，更小层级为聚合多边形 |
+| `POST /events` | 类型长度 1 至 32，经度 ±180° 内，纬度 ±90° 内 | 201，编号、合并标记、状态、分数、期限 |
+| `GET /events/{id}` | 整数编号 | 200，含终态的单条详情 |
+| `POST /events/{id}/verdicts` | 正整数用户编号、确认或否认、经纬度 | 200，含重复标记 |
+| `POST /events/{id}/withdraw` | 整数用户编号 | 200，编号和新状态 |
+| `POST /route/events` | 至少一个路段编号，半径 0 至 5 000 米 | 200，点要素集合 |
+| `GET /tiles/{z}/{x}/{y}` | 层级 0 至 22，列、行非负 | 200，按层级返回面或点集合 |
 
-上报来源默认为 USER，也允许 MINED 和 PARTNER。方向码取 0 到 255。走廊参数为 0 到 5,000 米，传入路线时至少给两个经纬度对。撤回时，服务只在首次上报留有 `reporter_uid` 时比对用户编号。匿名上报会跳过这项检查。请求体中的 `uid` 由客户端传入，接入时需要另外验证身份。
+路线的 `route` 若提供，至少要有两个经纬度对。模型没有对每个数值施加上报接口那样的经纬度范围限制。省略折线但给出正半径仍只执行直连。瓦片路径也没有校验 $x,y<2^z$，调用方应先核对编号。要查看赤道上的 A，可检查 `GET /v1/tiles/13/4096/4095` 及其相邻瓦片，按编号核对边界重复。
 
-## 常见失败
+详情的 `distance_m=-1` 表示没有计算距离。路线必须结合 `on_route` 解释零值。瓦片点要素没有这两个字段。详情也不直接返回路段编号，所以本例用直连查询验证挂接结果。仓储里虽有 `search_active`，当前路由没有注册按半径搜索的 HTTP 接口。
 
-请求体校验失败或未知事件类型返回 422，找不到事件返回 404，终态上继续投票返回 409。已知上报者时，其他人尝试撤回会收到 400。可从 [OpenAPI 文件](https://dontreadthisline.github.io/event-platform/openapi.json) 查看字段约束，运行中的服务还提供 `/docs` 和 `/healthz`。
+## 失败响应与重试 {#常见失败}
+
+| 状态码 | 可复现条件 | 调用方处理 |
+|---|---|---|
+| 422 | 空的路段列表，或上报未知类型 | 区分模型校验明细和类型目录错误 |
+| 404 | 查询、投票或撤回指向不存在的编号 | 检查环境与编号来源 |
+| 400 | 已记录首报者，撤回人编号却不符 | 核对首报身份 |
+| 409 | 对终态投票，或合并写入时目标已关闭 | 重读详情，重新判断动作是否仍有效 |
+
+首报没有 `uid` 时，撤回逻辑跳过编号不符检查。当前接口接收请求体里的身份字段，不能据此证明请求者身份。上报请求若超时，盲目重发会增加计数。投票请求若超时，重试也不能用反向投票覆盖旧票。实际接入时，应分别设计身份验证、上报请求键和更正投票的规则。
+
+回看导读，系统保留了两份上报摘要、一条事件和首报路段 S。单查 T 得到空集合，补入经过 A 的折线后才以周边身份找到该点。撤回后地图为空，详情仍在。一次回归检查应把这几项分别记录，只有这样才能区分合并、召回和可见性引起的差异。
+
+**源码核对**　[路由](https://github.com/dontreadthisline/event-platform/tree/3dbbc38/src/event_platform/api/routes) · [异常映射](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/src/event_platform/api/errors.py) · [投票与撤回](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/src/event_platform/application/submit_verdict.py)

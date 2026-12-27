@@ -2,331 +2,401 @@
   {
     "objectID": "book.html",
     "href": "book.html",
-    "title": "事件的上报与消亡",
+    "title": "交通事件存储与空间查询",
     "section": "",
-    "text": "路口那条提醒去哪了？\n早上八点，司机在路口报了一次拥堵。四分钟后，另一位司机又报了一次。导航里该出现一个标记，还是两个？八点半，道路已经畅通，要等谁来删掉它？\n这里有三种容易混淆的记录。上报记下某人看到的情况。事件代表系统当前对这处路况的判断。众验记录其他人经过时的确认或否认。两次上报可以并入同一事件，而一次否认既不会抹掉原报告，也未必让标记立刻消失。",
+    "text": "导读与实验约定\n12:00，一名司机报告路段 S 拥堵。12:08，另一名司机从相邻的辅路 T 发来同类报告。值班人员查到两条上报，地图只有一个点。导航服务只传 T 的编号，响应里一个点也没有。假设两份报告已经成功提交，这三个结果能否同时成立？",
     "crumbs": [
-      "路口那条提醒去哪了？"
+      "导读与实验约定"
     ]
   },
   {
     "objectID": "book.html#沿着一条记录读",
     "href": "book.html#沿着一条记录读",
-    "title": "事件的上报与消亡",
-    "section": "沿着一条记录读",
-    "text": "沿着一条记录读\n先看一次上报怎样落库，再用一张逐分钟变化的表推演分数、有效期和状态。假如只有前两次上报，第二次合并会让拥堵提示保留到 08:34。若 08:09 又有人确认，过期时间就推到 08:39。撤回、否认和自然到期各有不同的条件。\n同一条记录在三个地方用到坐标。判重要找出格线另一侧的报告，导航要分辨事件在路上还是路旁，瓦片要把同一区域里的许多点合在一起。三处都用了 H3，只有导航的周边查询会进一步测量点到路线的距离。\n读负载实验之前，可以先看索引能筛掉哪些行，再比较单次查询与并发请求的耗时。手边有空数据库的读者，也可以直接从三次请求开始，拿着返回的事件编号和分数回来看第二章。",
+    "title": "交通事件存储与空间查询",
+    "section": "从记录到查询",
+    "text": "从记录到查询\n可以。设两点的 H3 分辨率 9 单元相邻，前一条事件仍处于活动状态，附近没有其他候选。第二份报告会并入第一条事件。合并会改变计数、分数和期限，保留首报的坐标和路段 S。路段 T 的查询只按编号匹配，无法利用两点的邻近关系。\n\n\n\n要核对的问题\n读什么\n计数单位\n\n\n\n\n接收过几份报告\nevent_report\n成功入库的上报\n\n\n还有几处拥堵\nevent 加状态与期限条件\n可见事件\n\n\n这条路线受影响吗\n路段匹配，可选几何走廊\n去重后的事件\n\n\n这一格有多密集\n瓦片内的分组结果\n格内事件数\n\n\n\n即使输入同一组坐标，四个问题也有不同的答案。下文沿用 S、T 和同一组时刻。除非专门讨论竞争，均假设串行提交，目录配置稳定，应用与数据库时钟一致，示例时间为 UTC。",
     "crumbs": [
-      "路口那条提醒去哪了？"
+      "导读与实验约定"
+    ]
+  },
+  {
+    "objectID": "book.html#阅读与复算",
+    "href": "book.html#阅读与复算",
+    "title": "交通事件存储与空间查询",
+    "section": "阅读与复算",
+    "text": "阅读与复算\n第一讲与第二讲从写入和时间解释事件何时可见。第三讲至第五讲分别推导合并条件、路线筛选与瓦片分组。第六讲讨论并发事务如何破坏串行推算的结果。\n第七讲用合成坐标和固定时钟复算边界，另列仓库已有的延迟记录。第八讲给出独立测试环境中的请求顺序。实际字段以版本化契约为准，SQL 和领域行为对应 event-platform 的实现基线。\n坐标按经度、纬度排列，单位为度。距离用米，时间差在公式内统一单位。分数没有量纲，也没有限定在 0 到 1 之间。书中的图表均注明计算条件，可用讲末的源码位置核对。",
+    "crumbs": [
+      "导读与实验约定"
     ]
   },
   {
     "objectID": "04-architecture.html",
     "href": "04-architecture.html",
-    "title": "1  一次上报怎样落库",
+    "title": "1  事件存储与事务边界",
     "section": "",
-    "text": "1.1 从 HTTP 到数据库\n一条拥堵报告进入服务后，至少要回答三个问题。它属于哪个事件？这次上报以后能否追查？事件改变后，谁会知道？这三个问题分别落在事件主表、上报明细和待处理消息表里。\n启动时，FastAPI 的 lifespan 建立连接池，装配时钟、H3 计算器和数据库仓储，加载事件类型字典，最后启动过期扫描和消息处理循环。字典中的有效期会缓存在进程内，直接修改数据库后要考虑重新加载。\n以一次 POST /v1/events 为例，沿下面的顺序可以在源码里找到每一次数据变化。\n这里的仓储、时钟和格号计算器由 api/deps.py 传给用例，接口定义在 domain/ports.py。把时钟换成测试对象，就能让时间从 08:00 跳到 08:30，直接检查事件是否过期。领域层只用 Python 标准库。瓦片的多边形边界则由应用层 query_tiles.py 直接调用 h3-py 生成，单测这部分需要相应的库。",
+    "text": "1.1 请求路径与连接范围\n客户端提交拥堵类型、位置和路段，收到一个事件编号。若响应在途中丢失，值班人员怎样查明这次写入是否成功？要回答这个问题，先区分三个对象。报告描述一次观察，事件保存系统目前的判断，通知记录一次已提交的变更。三者的编号和生命周期各自独立。\n启动时，api/main.py 打开连接池，api/deps.py 将同一个 PostgreSQL 仓储、类型目录、H3 适配器和 UTC 时钟交给各用例。目录从数据库一次装入内存。上报请求先查类型的有效期，再取时钟、编码位置、查找合并对象。一次 HTTP 请求可以先后借用多次连接。\nfind_merge_candidate 读完就归还连接。应用在内存中创建或修改 Event，随后调用 insert_event 或 save_merge。即便连接池恰好再次交出同一条连接，前一次读取与后一次写入之间也没有持续持有的行锁。这个间隔决定了第六讲的冲突条件。",
     "crumbs": [
-      "<span class='chapter-number'>1</span>  <span class='chapter-title'>一次上报怎样落库</span>"
+      "<span class='chapter-number'>1</span>  <span class='chapter-title'>事件存储与事务边界</span>"
     ]
   },
   {
     "objectID": "04-architecture.html#从-http-到数据库",
     "href": "04-architecture.html#从-http-到数据库",
-    "title": "1  一次上报怎样落库",
+    "title": "1  事件存储与事务边界",
     "section": "",
-    "text": "api/routes/events.py 检查经纬度、来源和方向，补齐缺失的观察时间，把请求转成上报命令。\napplication/report_event.py 查类型字典，取有效期。再用观察位置生成 H3 候选格，调用仓储查询可合并事件。\n若查到候选，domain/event.py 的 merge_report 增加上报次数和分数，重新计算过期时间。若未查到，用观察时间与类型的有效期创建事件。\ninfrastructure/pg_repositories.py 在一次数据库事务中写入或更新主表，追加上报明细和待处理消息。调用方拿到事件编号和是否合并的标记。",
+    "text": "FastAPI · POST /v1/events\nReportEventUseCase新建或合并事件\n类型目录 · 时钟H3PyProvider\nPgEventRepository扫描 · 消费\nPostgreSQL / PostGIS\n① 读取候选event\n② 一次写事务event · event_report · outbox\n\n图 1.1上报路径。箭头表示调用，① 和 ② 是相继进入的连接上下文。底部绿色区域标出共同提交的三项写入。",
     "crumbs": [
-      "<span class='chapter-number'>1</span>  <span class='chapter-title'>一次上报怎样落库</span>"
+      "<span class='chapter-number'>1</span>  <span class='chapter-title'>事件存储与事务边界</span>"
     ]
   },
   {
     "objectID": "04-architecture.html#五张表各自保留什么",
     "href": "04-architecture.html#五张表各自保留什么",
-    "title": "1  一次上报怎样落库",
-    "section": "1.2 五张表各自保留什么",
-    "text": "1.2 五张表各自保留什么\n\n\n\n\n\n\n\n\n表\n一行的含义\n为什么要分开\n\n\n\n\nevent_type\n一种事件的默认有效期和严重程度\n拥堵与施工的持续时间差别很大\n\n\nevent\n一处路况的当前状态\n瓦片和路线查询可以直接读取\n\n\nevent_report\n一次上报的摘要及其归属\n合并后仍可追踪报告来源\n\n\nevent_verdict\n某个用户对某个事件的一次判断\n可以约束一人一票并保留当时的权重\n\n\noutbox\n一次尚待处理或已处理的变化\n业务事务提交后再处理通知\n\n\n\n以编号 42 为例，第一位司机上报时插入 event.id=42，写一条指向 42 的 NEW 明细和一条 CREATED 消息。第二位司机上报并命中 42 时，只更新原行，另写 MERGED 明细与消息。现在有一条事件、两条上报、两条消息，还没有投票。若想知道位置和路段以谁为准，查看 save_merge 的更新列便能发现，第二次上报只改次数、分数、过期时间和最近核实时间。",
+    "title": "1  事件存储与事务边界",
+    "section": "1.2 五张表与两种计数",
+    "text": "1.2 五张表与两种计数\n\n\n\n\n\n\n\n\nevt 中的表\n一行的含义\n关联与限制\n\n\n\n\nevent_type\n一种事件的名称、默认期限与严重度\ncode 为主键\n\n\nevent\n一次建档后不断更新的判断\nid 为主键，类型有外键\n\n\nevent_report\n一次上报的摘要和处理结果\ntarget_event_id 指向接收事件\n\n\nevent_verdict\n某用户的一票及当时的权重\n事件与用户的组合唯一\n\n\noutbox\n一条待处理或已处理的变更\n有事件编号，未声明对应外键\n\n\n\nevent 同时保存地理点、两个层级的格号和可空的路段文本。三者分别用于距离计算、集合查询和路段匹配。迁移没有建立能从位置推导路段的约束。传入的路段和坐标是否吻合，取决于调用方。\n首报生成 NEW 摘要，事件的 report_count 从 0 开始。此后每次合并写一行 MERGED 摘要，计数加一。对仅经此接口写入、串行成功、未经清理的事件，可以按下面的查询对账。示例只检查同一条语句能看到的数据。\nSELECT e.id, e.report_count,\n       count(r.id) AS reports,\n       count(*) FILTER (WHERE r.result = 'NEW') AS firsts\nFROM evt.event AS e\nLEFT JOIN evt.event_report AS r ON r.target_event_id = e.id\nGROUP BY e.id\nHAVING count(r.id) &lt;&gt; 1 + e.report_count\n    OR count(*) FILTER (WHERE r.result = 'NEW') &lt;&gt; 1;\n导读中的两份报告对应 reports = 2、report_count = 1，查询应返回空集。摘要只含类型、经纬度、来源、观察时间和用户编号。第二份报告携带的路段、方向、元数据和证据均不在摘要里，也不改写首报的相应字段。因此，即使计数完全相符，单靠这五张表也无法重建第二次请求。",
     "crumbs": [
-      "<span class='chapter-number'>1</span>  <span class='chapter-title'>一次上报怎样落库</span>"
+      "<span class='chapter-number'>1</span>  <span class='chapter-title'>事件存储与事务边界</span>"
     ]
   },
   {
     "objectID": "04-architecture.html#同一次提交能保证什么",
     "href": "04-architecture.html#同一次提交能保证什么",
-    "title": "1  一次上报怎样落库",
-    "section": "1.3 同一次提交能保证什么",
-    "text": "1.3 同一次提交能保证什么\n新建事件时，如果写入上报明细失败，已经插入的主表记录也会回滚。消息随业务数据一起提交，避免主表已经变了却根本没有留下待处理记录。后台的 drain_outbox 按编号选出最多 100 条未处理消息，写入 processed_at，提交后逐条记日志。每轮结束默认等两秒。如果进程在提交后、写日志前退出，下一轮不会重取这批消息。这个时间戳只能证明数据库做了标记，无法证明外部订阅者收到了通知。\n先查候选，再写入事件跨越了两个数据库操作。两位司机同时到达时，两次查询都可能看到空集，随后各自插入一行。另一种情况是两个用户同时读取同一事件，分别计算新分数，后提交的更新覆盖前一次计算。唯一键能拦住同一用户重复投票，解决不了不同用户的并发更新。\n复现后一个问题时，可以让两个事务都从 0.5 分读起，分别加 1 和 0.5。若最后只有 1.5 或 1.0 分，就应把读取与修改放进同一受保护的事务，或者引入版本号并在冲突时重算。这些是改进方案，当前仓储仍以计算后的值覆盖原字段。",
+    "title": "1  事件存储与事务边界",
+    "section": "1.3 提交、重试与通知",
+    "text": "1.3 提交、重试与通知\n新建先用 RETURNING id 取得主键，再写摘要与 CREATED 通知。合并要求目标仍为 ACTIVE，更新零行会抛出状态迁移异常。任一写入失败，整个写事务回滚。若提交成功后响应丢失，重发同一请求可能再次合并并提高分数。摘要表没有客户端请求键，不能凭相同的用户、时间和坐标区分重试与两次真实观察。\n投票事务把票、事件更新与 VERDICT 通知一起提交。撤回只改状态并写 RESOLVED 通知。扫描用同一条 SQL 将到期行改为 EXPIRED，把返回的编号写入通知表。状态更新没有为每次变化保留完整的事件快照。\ndrain_outbox 默认按编号挑选至多 100 条未处理记录，更新 processed_at，退出连接上下文后再逐条打印。若进程在这两步之间退出，标记可能已经提交，日志却没有出现。外部订阅者的接收和确认均不在此事务内。要检验写入结果，应查业务表和通知行，不能只统计消费日志。\n源码核对　建表与索引 · 上报用例 · 仓储与消费",
     "crumbs": [
-      "<span class='chapter-number'>1</span>  <span class='chapter-title'>一次上报怎样落库</span>"
+      "<span class='chapter-number'>1</span>  <span class='chapter-title'>事件存储与事务边界</span>"
     ]
   },
   {
     "objectID": "01-lifecycle.html",
     "href": "01-lifecycle.html",
-    "title": "2  一条拥堵记录的三十分钟",
+    "title": "2  事件时态与投票规则",
     "section": "",
-    "text": "2.1 分数和票数分开算\n类型字典给拥堵设了 30 分钟的初始有效期。下面假设所有报告都及时到达，第二次上报满足合并条件，确认和否认来自不同的用户。\n两次上报并成一条事件。主表的 report_count 从零开始，只记录追加合并的次数。此时它等于 1。若想知道收过几次原始上报，要查上报明细。\n用户、挖掘程序、合作方的上报分别贡献 0.5、0.3、0.7 分。确认加分，否认减分。权重取决于投票位置与事件位置之间的球面距离。\n投票人的 uid 与首次上报留下的 reporter_uid 相同时，权重为零。票数仍然增加，确认票也会触发续期。08:04 的合并没有替换 reporter_uid。若第二位司机在 08:09 投票，仍按距离计分。\n每人对同一事件只有一次投票机会。submit_verdict.py 先在内存中计算新状态，仓储在一个事务里依次插入投票、更新事件、写 VERDICT 消息。若 (event_id, uid) 冲突，事务回滚，用例重新读取事件并返回 duplicate=true。因此重复提交一票不会多续一次期。",
+    "text": "2.1 观察时间与处理时间\n司机在 12:00 观察到拥堵，12:02 才把报告发到服务端。若无人再报告，地图应在 12:30 还是 12:32 撤下标记？若 12:30 仍能按编号查到 ACTIVE，怎样判断系统是否漏做了清理？\n记 o 为 occurred_at，c 为 created_at，a 为这一次合并或确认的应用时钟读数，L 为类型目录中的默认期限。e 是写入的 expire_at。以下时间差以分钟计，七天为 10 080 分钟。\n\\begin{aligned}\ne_{\\mathrm{new}}&=o+L,\\\\\ne_{\\mathrm{renew}}&=\\min(a+L,\\ c+10080).\n\\end{aligned}\nJAM 的 L=30。初始期限从观察时刻算，网络延迟消耗了其中两分钟。合并和确认都以本次处理时间重算期限，写入 last_confirmed_at。否认不重算。续期公式没有对旧期限取最大值，初次建档也没有套用七天上限。",
     "crumbs": [
-      "<span class='chapter-number'>2</span>  <span class='chapter-title'>一条拥堵记录的三十分钟</span>"
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>事件时态与投票规则</span>"
+    ]
+  },
+  {
+    "objectID": "01-lifecycle.html#观察时间与处理时间",
+    "href": "01-lifecycle.html#观察时间与处理时间",
+    "title": "2  事件时态与投票规则",
+    "section": "",
+    "text": "12:000812303842\n\n首报补报确认\n距观察时刻的分钟数\n\n查询时刻（拖动或按方向键）\n\n12:32　仅首报已不可见。收到补报或再获确认的记录仍可见。\n图 2.1同一事件的三种历史。每条线表示相应动作设定的有效期。交互计算按动作依次提交，查询从建档后开始，期限右端点不计入。",
+    "crumbs": [
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>事件时态与投票规则</span>"
     ]
   },
   {
     "objectID": "01-lifecycle.html#分数和票数分开算",
     "href": "01-lifecycle.html#分数和票数分开算",
-    "title": "2  一条拥堵记录的三十分钟",
-    "section": "",
-    "text": "距离\n权重\n\n\n\n\n小于 500 米\n1.0\n\n\n从 500 米到不足 2 公里\n0.5\n\n\n至少 2 公里\n0.2",
+    "title": "2  事件时态与投票规则",
+    "section": "2.2 分数、票数与关闭条件",
+    "text": "2.2 分数、票数与关闭条件\n设 b_i 是每份上报的来源分，USER、MINED、PARTNER 依次为 0.5、0.3、0.7。每次成功确认加权重，每次成功否认减权重。忽略存储舍入和并发覆盖，累计分数为\n\ns=\\sum_i b_i+\\sum_{j\\in C}w_j-\\sum_{j\\in D}w_j.\n\nC,D 分别为确认票、否认票集合。reporter_uid 与投票者相同时 w=0，其余按投票点距首报点的球面距离 d（米）分段。haversine_m 用半径 6 371 008.8 米计算，输入角度先转弧度。\n\n\n\n距离\n[0,500)\n[500,2000)\n[2000,\\infty)\n\n\n\n\n他人投票权重\n1\n0.5\n0.2\n\n\n\n两次用户上报得到 1 分，12:12 再由附近第三人确认得到 2 分。若改为首报者自己确认，分数仍是 1，确认数却已变成 1，期限同样改到 12:42。随后三名不同用户各投一张权重为 1 的否认票，分数降至 −2，状态仍为 ACTIVE。判为 REJECTED 的条件是在处理否认时，否认数至少为 3 且确认数为 0。仅有合并记录不算确认票。",
     "crumbs": [
-      "<span class='chapter-number'>2</span>  <span class='chapter-title'>一条拥堵记录的三十分钟</span>"
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>事件时态与投票规则</span>"
     ]
   },
   {
     "objectID": "01-lifecycle.html#没有确认票为什么也能通过核实",
     "href": "01-lifecycle.html#没有确认票为什么也能通过核实",
-    "title": "2  一条拥堵记录的三十分钟",
-    "section": "2.2 没有确认票，为什么也能通过核实？",
-    "text": "2.2 没有确认票，为什么也能通过核实？\n路线和明细瓦片给每条事件算两个标记。分数低于 1 时，weak_expose 为真。下列条件只要满足一项，needs_verification 就为真。\n\n分数低于 2。\nlast_confirmed_at 为空。\n距 last_confirmed_at 已超过该类型有效期的两倍。\n\n另看一组上报。四位司机在 08:00 至 08:03 每分钟各报一次相同位置的拥堵，后三次都合并。分数升到 2，last_confirmed_at 被刷新到 08:03，confirm_count 仍为 0。此时查询得到 needs_verification=false。合并和确认都会刷新时间，只有确认票会增加确认计数。",
+    "title": "2  事件时态与投票规则",
+    "section": "2.3 查询标记与核实条件",
+    "text": "2.3 查询标记与核实条件\nweak_expose 表示 s&lt;1，适用于所有来源。needs_verification 在下面任一项成立时为真。\n\n分数低于 2。\nlast_confirmed_at 为空。\n距该时刻已严格超过 2L。\n\n四份相互满足合并条件的用户上报累计 2 分，最后一次合并也会更新核实时刻。刚合并完就可以清除待核实标记，尽管确认票数为零。对期限稳定、时钟一致且续期后仍可见的事件，距最近续期的时间小于 L。第三项主要在查看旧详情或配置变化时才值得单独检查。",
     "crumbs": [
-      "<span class='chapter-number'>2</span>  <span class='chapter-title'>一条拥堵记录的三十分钟</span>"
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>事件时态与投票规则</span>"
     ]
   },
   {
     "objectID": "01-lifecycle.html#何时撤下标记",
     "href": "01-lifecycle.html#何时撤下标记",
-    "title": "2  一条拥堵记录的三十分钟",
-    "section": "2.3 何时撤下标记",
-    "text": "2.3 何时撤下标记\n新事件从 ACTIVE 开始。合并上报保留这个状态，event_report.result 和 outbox.kind 都写入 MERGED。在顺序处理的情况下，主表有三条退出路径。\n\n\n\n\n\n\n\n\n\n触发操作\n条件\n主表状态\n消息类型\n\n\n\n\n投否认票\ndeny_count &gt;= 3 且 confirm_count == 0\nREJECTED\nVERDICT\n\n\n撤回\n通过上报者编号检查\nRESOLVED\nRESOLVED\n\n\n后台扫描\nexpire_at &lt;= now\nEXPIRED\nEXPIRED\n\n\n\n开头的时间表里已有一票确认，再来两票否认也不会关闭事件。四次上报的例子却没有确认票，即使三位否认者都在两公里外，合计只扣 0.6 分，第三票仍会让它变成 REJECTED。\n首次到期时间从观察时刻起算。合并或确认时，重新从处理时刻加上有效期，最晚到创建后的第七天。否认不续期。默认每 30 秒运行一次扫描，把到期的活跃行改为 EXPIRED，同时把这些编号写入消息表。\n回到开头的例子。在 08:39:01 查路线或瓦片，即使扫描还没运行，时间条件也已滤掉这条记录。按编号查详情却仍可能看到 ACTIVE。判重还要看原始观察时间，但不单独检查到期时间。投票也只检查状态，若此时有新用户确认，事件可能在扫描前续期，重新出现在路线中。",
+    "title": "2  事件时态与投票规则",
+    "section": "2.4 可见性和持久状态",
+    "text": "2.4 可见性和持久状态\n路线和瓦片查询在数据库中同时要求 status = 'ACTIVE' 与 expire_at &gt; now()。后台扫描则以应用时钟找出 expire_at &lt;= now 的活动行，修改状态。按编号查详情不加这两个过滤条件。因此只有首报时，12:30 即从地图消失，至下一次扫描提交前，详情仍可显示 ACTIVE。\n这个间隔也影响写入。合并候选和投票领域方法只检查活动状态。若扫描尚未执行，过期行可能因确认而重新可见。若先完成扫描，再按编号投票会遇到终态冲突。过晚到达的首报甚至可以在建档时就已经不可见。排查时应记录观察时间、建档时间、读库时刻、扫描时刻和实际期限，避免把时钟偏差归因于状态转换。\n源码核对　状态与阈值 · 距离权重 · 投票用例",
     "crumbs": [
-      "<span class='chapter-number'>2</span>  <span class='chapter-title'>一条拥堵记录的三十分钟</span>"
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>事件时态与投票规则</span>"
     ]
   },
   {
     "objectID": "03-h3.html",
     "href": "03-h3.html",
-    "title": "3  隔着格线的两次上报",
+    "title": "3  空间编码与上报合并",
     "section": "",
-    "text": "3.1 把坐标变成可检索的候选集\n相距十米的两辆车可能刚好位于相邻格子。若只查上报位置所在的一个格子，同一路口容易多出两个事件。把候选扩展到一圈邻格能找回这类记录，代价是也可能把平行道路上的事算到一起。\nH3 用分辨率和格子编号标识地球表面的一小块区域。普通六边形格子有六个共边邻居，中心加一圈通常得到七个格子。五边形附近邻居数量会变化，因此代码直接使用邻域函数的返回集合。\n服务接收 (lng, lat)。H3PyProvider.cell 调用 h3-py 的索引函数 时要交换次序，传入 (lat, lng, resolution)。函数返回十六进制文本，数据库的 h3_res9 列则用 bigint。取 tests/test_domain.py 里的格号，可以单独检查这一步转换。\n求邻域时，disk 把整数还原为文本交给 grid_disk，再把结果逐个转回整数，供 SQL 的 ANY 比较。对 08:04 的拥堵上报，默认的 MergePolicy 给出了以下查询条件。\n假设 08:00 和 08:02 各有一条满足条件的记录，早一条的位置离司机更近。只要 08:02 那条创建得更晚，查询仍会选它。路段编号、行驶方向和精确米数都没有参加这次排序。把一圈邻域理解成固定半径，会错误估计高架桥上下两起事故被合并的风险。",
+    "text": "3.1 从经纬度到邻域\n两次上报相距约 222 米，分别来自主路 S 和辅路 T。距离、方向和路段编号中，哪一项会阻止合并？在当前实现中，三者都没有直接参与合并判断。要预测事件编号是否相同，需要知道类型、格号、观察时刻和查询时的状态。\n记 H_r(p) 为点 p 在 H3 分辨率 r 下的编码，D_1(h) 为格 h 自身及与它相邻的单元。H3PyProvider.cell 接受经度、纬度，调用 latlng_to_cell 时交换成纬度、经度，将返回的十六进制串按基数 16 转为整数。数据库里两个格号都是 bigint。展示时再转回十六进制，避免读者把十进制整数误作字符串格号。\nA 所在格为 89754e64993ffff。本例一环共七格，含 B 所在的 89754e64d2fffff，不含 C 所在的 89754e64d27ffff。一环规定的是邻接步数。即使位移保持不变，平移起点也可能改变跨越的格数。不能由此例反推统一的米制半径。",
     "crumbs": [
-      "<span class='chapter-number'>3</span>  <span class='chapter-title'>隔着格线的两次上报</span>"
+      "<span class='chapter-number'>3</span>  <span class='chapter-title'>空间编码与上报合并</span>"
     ]
   },
   {
     "objectID": "03-h3.html#把坐标变成可检索的候选集",
     "href": "03-h3.html#把坐标变成可检索的候选集",
-    "title": "3  隔着格线的两次上报",
+    "title": "3  空间编码与上报合并",
     "section": "",
-    "text": "cell = \"8931aa475cbffff\"\nkey = int(cell, 16)\nassert key == 617866867533152255\nassert f\"{key:x}\" == cell\n\n\n将经纬度映射到分辨率 9 的格子，求一圈邻域。\n在这些编号中查找类型同为 JAM、状态为 ACTIVE 的行。\n将原始观察时间限定在 07:54 到 08:14，两个端点都包含。时间窗以新观察时间为中心，允许乱序到达。\n按创建时间倒排，只取第一条。没有命中就新建事件。",
+    "text": "ABC赤道\n分辨率 9一环邻域\n0.002°\n\n图 3.1以 A 为中心计算的一环。格线来自 h3-py 4.5.1 的顶点，经纬度等比例绘制，北向上。三点纬度均为 0°，经度依次为 0°、0.002°、0.003°。",
     "crumbs": [
-      "<span class='chapter-number'>3</span>  <span class='chapter-title'>隔着格线的两次上报</span>"
+      "<span class='chapter-number'>3</span>  <span class='chapter-title'>空间编码与上报合并</span>"
     ]
   },
   {
     "objectID": "03-h3.html#原观察时间不会随合并更新",
     "href": "03-h3.html#原观察时间不会随合并更新",
-    "title": "3  隔着格线的两次上报",
-    "section": "3.2 原观察时间不会随合并更新",
-    "text": "3.2 原观察时间不会随合并更新\n08:00 的记录在 08:09 收到追加上报。08:18 又来一条，距上一次只有 9 分钟，但距原始观察已过去 18 分钟。合并刷新了过期时间，却没有改写原始观察时间。若附近没有其他候选，这次会新建事件。",
+    "title": "3  空间编码与上报合并",
+    "section": "3.2 候选条件和时间窗",
+    "text": "3.2 候选条件和时间窗\n对新报告 q，以它的观察时刻 o_q 为中心，在活动事件中搜索。设 p_i 为首报点，k_i 为类型代码，时差单位为分钟。候选 i 还须同时满足\n\n\\begin{aligned}\nk_i&=k_q,\\\\\nH_9(p_i)&\\in D_1(H_9(p_q)),\\\\\n|o_i-o_q|&\\le 10.\n\\end{aligned}\n\nBETWEEN 含两个端点，乱序到达的观察也能命中。SQL 按建档时刻降序取一行，同一建档时刻没有第二排序键。最早的观察、距离最近的点和分数最高的点都没有优先权。除了上述条件和活动状态，查询没有再检查期限、路段、方向或精确距离。\n\n\n\n观察时刻\n点与路段\n与已有首报的时差\n结果\n\n\n\n\n12:00\nA，S\n无\n新建事件 1\n\n\n12:08\nB，T\n8 分钟\n并入 1，保留 A 和 S\n\n\n12:10\nB，T\n10 分钟\n仍并入 1\n\n\n12:11\nB，T\n11 分钟\n新建事件 2\n\n\n\n这里假设同类、按表中顺序即时提交，编号仅作示意。最后两份报告只隔一分钟，却产生不同结果。原因是合并写回了续期时刻，判重所读的 occurred_at 始终为 12:00。若随后补交一份在 12:09 观察到的 B 点报告，两条事件都满足窗口，后建档的事件 2 优先。\n固定一环的编码与参数数量有常数上界。数据库仍须从格号、类型匹配的行中筛选时窗。若同一区域积累 m 个同类活动事件，现有联合索引不按建档时间排列，最坏情况下仍需检查这 m 行。LIMIT 1 只限制返回行数。",
     "crumbs": [
-      "<span class='chapter-number'>3</span>  <span class='chapter-title'>隔着格线的两次上报</span>"
+      "<span class='chapter-number'>3</span>  <span class='chapter-title'>空间编码与上报合并</span>"
     ]
   },
   {
     "objectID": "03-h3.html#为什么还保存分辨率-8",
     "href": "03-h3.html#为什么还保存分辨率-8",
-    "title": "3  隔着格线的两次上报",
-    "section": "3.3 为什么还保存分辨率 8",
-    "text": "3.3 为什么还保存分辨率 8\n道路周边查询会同时检索分辨率 9 和 8 的邻域。较粗的格子能覆盖更多位置。聚合瓦片则使用分辨率 9 编号的逻辑父格，把不同细格的计数相加。这两种操作的几何含义有差别。\n\n  \n    \n    \n      \n      \n      \n      \n      \n      \n      \n    \n  \n  六边形：一变七（中央 + 环绕六）\n  子格边长 = 父格 / √7 · 外缘略微越出虚线父界\n  \n    \n    \n    \n      \n      \n      \n      \n      \n    \n  \n  五边形：一变六\n  中心子格仍为五边形，其余五格为六边形\n\nH3 的相邻层级有旋转，细格的几何边缘未必完全落在逻辑父格内。因此，直接把一个坐标编码到分辨率 8，与先编码到 9 再求父格，在边界处可能得到不同答案。上报时两个分辨率分别由坐标计算，瓦片分组则由数据库将 h3_res9 转成 h3index，调用 h3_cell_to_parent 归并，再将父格作为文本传回应用。",
+    "title": "3  空间编码与上报合并",
+    "section": "3.3 直接编码与父格",
+    "text": "3.3 直接编码与父格\n新建时分别计算 H_9(p) 和 H_8(p)。路线用两列扩大候选集，瓦片却从分辨率 9 的格号沿层级关系取父格。几何边界与层级归属在边缘处可能不一致。用 p=(0.0002°,0°) 复算可得\n\n\n\n运算\n格号\n\n\n\n\n直接编码到 9\n89754e64d2fffff\n\n\n将上述格号上溯到 8\n88754e64d3fffff\n\n\n直接编码到 8\n88754e6499fffff\n\n\n\n若用父格批量回填 h3_res8，会改变路线候选。若用已存的 h3_res8 替换瓦片中的父格函数，又会改变瓦片分组。对账时必须同时说明坐标、分辨率和取格操作。\n源码核对　默认合并策略 · H3 适配器 · 候选查询",
     "crumbs": [
-      "<span class='chapter-number'>3</span>  <span class='chapter-title'>隔着格线的两次上报</span>"
+      "<span class='chapter-number'>3</span>  <span class='chapter-title'>空间编码与上报合并</span>"
     ]
   },
   {
     "objectID": "05-funnels.html",
     "href": "05-funnels.html",
-    "title": "4  这条路上，还是这条路旁",
+    "title": "4  路线召回与距离判别",
     "section": "",
-    "text": "4.1 先按路段编号匹配\n一条高架和一条地面辅路在平面上可能只差十米。司机走高架时，辅路上的施工值得提醒，但不应被标成高架封路。路线查询因此保留两个独立的判断，最后用 on_route 区分它们。\n输入至少一个字符串路段编号。数据库在仍然有效的活跃事件中查询 road_segment_id = ANY(segment_ids)，按分数从高到低取最多 200 条。仓储把命中结果的 distance_m 固定为 0，用例标记 on_route=true。即使上报点偏离折线十米，结果仍为零。这个判断依赖上报和路线规划使用同一套编号，查询不再推断行驶方向。只有周边查询才会测量点到路线的距离。",
+    "text": "4.1 路段集合与直连结果\n导航已经知道车辆将经过路段 T，也有对应折线。要找挂在 T 上的事件，只需提交路段编号。若还要发现与 T 相距百米的主路拥堵，就要一并提供折线和正的走廊半径。两次查询得到的距离含义不同，结果的上限也分别计算。\n设 V 为状态和期限都满足要求的事件集合，S 为请求中的非空路段编号集合。直连分支在 V 中选取 road_segment_id 属于 S 的行，按分数降序取至多 200 条。SQL 用文本列与 ANY 匹配，不比较行驶方向，不检查路段在序列中的先后，也不读取折线。\n此分支写入 on_route=true 和 distance_m=0。零是直连标记，不能用来评估地图匹配误差。导读中事件的挂接路段为 S，单查 T 就会落空。若提交 S，即使附带的折线远在另一座城市，仍可能直连命中。",
     "crumbs": [
-      "<span class='chapter-number'>4</span>  <span class='chapter-title'>这条路上，还是这条路旁</span>"
+      "<span class='chapter-number'>4</span>  <span class='chapter-title'>路线召回与距离判别</span>"
     ]
   },
   {
     "objectID": "05-funnels.html#再检查路线周围",
     "href": "05-funnels.html#再检查路线周围",
-    "title": "4  这条路上，还是这条路旁",
-    "section": "4.2 再检查路线周围",
-    "text": "4.2 再检查路线周围\n只有请求同时给出正的走廊宽度和至少两个路线坐标时，才执行以下步骤。\n\n对每段长度 L 超过 250 米的折线，用 \\lfloor L/250\\rfloor+1 个小段均分。例如 610 米分成三段，在经纬度差值的三分之一和三分之二处补点。恰好 250 米无需补点，恰好 500 米则会分成三段。\n对每个采样点分别计算分辨率 9 和 8 的 H3 一圈邻域，各层独立取并集。事件只需在其中一层命中。\n用原始路线构造地理折线。PostGIS 以米为单位执行 ST_DWithin，留下距离不超过走廊宽度的候选，按距离取最近的 200 条。\n按事件编号去掉已被路段查询返回的记录，其余标为 on_route=false。ST_Distance 算出的米数在应用层保留一位小数。\n\n这里有一个不对称性。几何检查可以排除粗筛留下的远点，却不能找回粗筛丢掉的近点。接口允许传入 5,000 米，格子仍只向外扩展一圈。请求大范围时，不能假定会返回整个走廊内的全部事件。",
+    "title": "4  路线召回与距离判别",
+    "section": "4.2 折线离散化与双层候选",
+    "text": "4.2 折线离散化与双层候选\n当 corridor_m 大于零且折线至少有两个点时，用例另外执行几何查询。记第 i 段的球面长度为 \\ell_i 米。应用按下式分段，保留首点，各段再追加 n_i 个点，含该段终点。\n\nn_i=\\begin{cases}\n1 & \\ell_i\\le250,\\\\\n\\lfloor\\ell_i/250\\rfloor+1 & \\ell_i&gt;250.\n\\end{cases}\n\n例如恰好 500 米时分三段。经度、纬度分别做线性插值。相邻端点从 179.9° 跨到 −179.9° 时，直接插值会穿过接近零度的经线，偏离短弧。在高纬或长距离场景也要检查插值和数据库地理线之间的差异。\nsamples ← 在原折线上逐段插值\n对 r ∈ {9, 8}：\n    C[r] ← 所有采样点在 r 层的一环并集\nL ← 用原始顶点构造 LINESTRING\n候选 ← V 中满足 H9 ∈ C[9] 或 H8 ∈ C[8] 的事件\n周边 ← 候选中距 L 不超过 R 米的事件，按距离取前 200 条\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nU · 0.020°QP\n\n8 层 · 13 格9 层 · 19 格路线 · 6 点\n0.01°\n\n图 4.1赤道上经度从 0° 到 0.01° 的路线。按采样点逐一扩圈，浅黄格绘于绿色格之上。P、Q、U 的经度均为 0.005°，纬度依次为 0.001°、0.003°、0.020°。图中为实际格界，未裁剪到走廊。\n\n图中折线长约 1 111.951 米，分五段。两层都选中 P 和 Q，仍需用 ST_DWithin 判断原始折线与事件点的 geography 距离。以每度纬差约 111 千米估算，P 约 111 米，Q 约 333 米。若 R=200 米，预期只保留 P。返回距离由 ST_Distance 计算，应用再舍入至 0.1 米。估算值不能用于判定恰好落在边界的记录。",
     "crumbs": [
-      "<span class='chapter-number'>4</span>  <span class='chapter-title'>这条路上，还是这条路旁</span>"
+      "<span class='chapter-number'>4</span>  <span class='chapter-title'>路线召回与距离判别</span>"
+    ]
+  },
+  {
+    "objectID": "05-funnels.html#距离过滤的充分条件",
+    "href": "05-funnels.html#距离过滤的充分条件",
+    "title": "4  路线召回与距离判别",
+    "section": "4.3 距离过滤的充分条件",
+    "text": "4.3 距离过滤的充分条件\n令 B_R 为到折线距离不超过 R 的区域，G 为两个候选格集各自覆盖区域的并集。忽略截断和并发变化，几何查询实际取得位置属于 B_R\\cap G 的活动事件。对任意点集保证完整召回，需要 B_R\\subseteq G。\n把半径放宽到 3 000 米，图中的 U 与路线相距约 2.2 千米，却在两层候选之外。扩大半径只改变距离谓词，一环和采样点都没有变化。即使数据库先执行距离计算，最终也要满足格号条件。若 U 没有直连命中，响应会缺少它。可以用第七讲的无格号查询作对照，度量扩大邻域或取消预筛的成本。",
+    "crumbs": [
+      "<span class='chapter-number'>4</span>  <span class='chapter-title'>路线召回与距离判别</span>"
     ]
   },
   {
     "objectID": "05-funnels.html#将两份结果放在一起",
     "href": "05-funnels.html#将两份结果放在一起",
-    "title": "4  这条路上，还是这条路旁",
-    "section": "4.3 将两份结果放在一起",
-    "text": "4.3 将两份结果放在一起\n先排路线上的事件，再排周边事件。每组内优先放分数至少为 1 的事件，随后按分数降序、距离升序排列。假设 A 在路线内、得分 0.5，B 在路线旁、得分 3，A 仍排在 B 前面。若 C 同时被两种方式找到，只保留带路线标记的那条。\n两个 200 条上限都在去重之前生效。假设两次都查满，交集有 80 条，最终返回 320 个点。周边查询排在第 201 位的点不会递补。反过来，路段查询因分数较低而漏掉的事件也可能出现在周边结果中，此时 on_route 会是 false。",
+    "title": "4  路线召回与距离判别",
+    "section": "4.4 截断、去重与排序",
+    "text": "4.4 截断、去重与排序\n用例保留直连结果，跳过周边结果中已直连的事件编号。两路各自先截断，最多返回 400 项。若周边前 200 项都已直连，第 201 项不会补位。两条 SQL 也没有共享一次读快照，期间到期或新建会影响结果。\n最后按以下键升序排列，布尔值取假为 0、真为 1，d' 是舍入后的距离。\n\n(\\mathbf{1}_{\\mathrm{near}},\\ \\mathbf{1}_{s&lt;1},\\ -s,\\ d')\n\n分数 0.5 的直连项排在分数 2.5 的周边项之前。同属周边时，分数高的远点可能排在近点前。设采样点数为 N=1+\\sum_i n_i，返回项数为 K。一环大小有界，哈希集合操作按均摊常数计，应用侧时间为 O(N+K\\log K)，空间为 O(N+K)。此估计未含数据库读取、精确距离和两次截断排序。\n源码核对　插值、合并和排序 · 两路 SQL",
     "crumbs": [
-      "<span class='chapter-number'>4</span>  <span class='chapter-title'>这条路上，还是这条路旁</span>"
+      "<span class='chapter-number'>4</span>  <span class='chapter-title'>路线召回与距离判别</span>"
     ]
   },
   {
     "objectID": "02-tiles.html",
     "href": "02-tiles.html",
-    "title": "5  把上千个点放进一张瓦片",
+    "title": "5  瓦片范围与分层聚合",
     "section": "",
-    "text": "5.1 从瓦片编号找到查询范围\n从街口缩小到全城，屏幕能同时容纳的标记数量没有增加。服务在第 13 级切换表示方式。街道层级返回具体事件，城市层级把事件合并成带有数量和类型分布的区域。\n每放大一级，一张瓦片分成四张。第 z 级的横向和纵向各有 2^z 个编号。给定经度 \\lambda 和纬度 \\varphi，横向按经度等分，纵向先投影到墨卡托平面，再从北往南编号。\nx = \\left\\lfloor \\frac{\\lambda + 180^{\\circ}}{360^{\\circ}} \\cdot 2^{z} \\right\\rfloor\n\\qquad\ny = \\left\\lfloor \\frac{1 - \\ln(\\tan\\varphi + \\sec\\varphi)/\\pi}{2} \\cdot 2^{z} \\right\\rfloor\n计算三角函数时使用弧度。投影在两极发散，因此纬度要限制在正负 \\arctan(\\sinh \\pi)，约为 85.0511°。同一层的方格在图上等大，在地面覆盖的面积却随纬度增高而减小。\n查询沿相反方向进行。客户端给出三个整数，PostGIS 的 ST_TileEnvelope 计算投影矩形，ST_Transform 把它转到 4326 坐标系，再用包围盒筛选瓦片内的有效事件点。",
+    "text": "5.1 瓦片坐标与查询范围\n地图在缩放层级 12 显示一个计数为 4 的格子。放大一级后，同一屏幕只看见两个点。要判断有没有漏数，需要先固定地理范围和查询时刻，再比较两种响应。放大后的一张子瓦片只覆盖原瓦片的四分之一，响应还有独立的行数限制。\nGET /v1/tiles/{z}/{x}/{y} 采用 XYZ 编号。层级 z 将世界沿两个方向各分成 n=2^z 份，列号向东增加，行号向南增加。对 Web Mercator 表示范围内的点，设经度 \\lambda 和纬度 \\varphi 用弧度表示，忽略最外侧边界，可按下式核对所在瓦片。\n\\begin{aligned}\nx &= \\left\\lfloor n\\,(\\lambda+\\pi)/(2\\pi)\\right\\rfloor,\\\\\ny &= \\left\\lfloor n\\,(1-\\operatorname{asinh}(\\tan\\varphi)/\\pi)/2\\right\\rfloor.\n\\end{aligned}\n例如 (0.005°,0.001°) 在 z=12 时落入 (2048,2047)，在 z=13 时落入 (4096,4095)。服务端用 ST_TileEnvelope 反求投影矩形，再用 ST_Transform 转到 4326，与 geom::geometry 做 && 包围盒相交测试。这里存的是点，查询的是轴对齐矩形。换成折线或任意多边形时，包围盒相交只给出候选。\n&& 允许边界相接。恰在赤道的点可能同时出现在南北两张瓦片中。客户端用向下取整给点分配唯一编号，并不能改变这条 SQL 的边界语义。",
     "crumbs": [
-      "<span class='chapter-number'>5</span>  <span class='chapter-title'>把上千个点放进一张瓦片</span>"
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>瓦片范围与分层聚合</span>"
     ]
   },
   {
     "objectID": "02-tiles.html#先裁范围后做统计",
     "href": "02-tiles.html#先裁范围后做统计",
-    "title": "5  把上千个点放进一张瓦片",
-    "section": "5.2 先裁范围，后做统计",
-    "text": "5.2 先裁范围，后做统计\n\n\n\n缩放级别\n服务端处理\n输出\n\n\n\n\n0 至 6\nH3 父格分辨率 4\n多边形\n\n\n7 至 9\n父格分辨率 6\n多边形\n\n\n10 至 12\n父格分辨率 8\n多边形\n\n\n13 至 22\n按分数降序取最多 500 条\n点\n\n\n\n聚合查询先按父格与类型分组计数，再按父格汇总总数和各类型的数量。假设一格中有两处拥堵、一起事故，属性便是 n=3 和 types={\"JAM\":2,\"ACCIDENT\":1}。应用根据格号求边界，并将 H3 的纬经顺序转换为 GeoJSON 的经纬顺序。",
+    "title": "5  瓦片范围与分层聚合",
+    "section": "5.2 先筛点再分组",
+    "text": "5.2 先筛点再分组\n\n\n\n缩放层级\n输出几何\n分组或截断\n\n\n\n\n0 至 6\nPolygon\n分辨率 4 的父格\n\n\n7 至 9\nPolygon\n分辨率 6 的父格\n\n\n10 至 12\nPolygon\n分辨率 8 的父格\n\n\n13 至 22\nPoint\n分数降序，最多 500 条\n\n\n\n设 T 为瓦片，V 为此刻可见的事件，P_r 为取分辨率 r 父格的操作。对格 h 和类型 k，数据库先计算\n\n\\begin{aligned}\nV_T &= \\{i\\in V:p_i\\in T\\},\\\\\nh_i &= P_r(H_9(p_i)),\\\\\nn_{T,h,k} &= \\sum_{i\\in V_T}\\mathbf{1}_{h_i=h}\\,\\mathbf{1}_{k_i=k}.\n\\end{aligned}\n\n第二次分组按格汇总，types 保存各类型的正计数，n 为其和。首报和三次并入仍只贡献一个事件。聚合查询没有 500 行上限。设通过范围和时间条件的点有 M 个，至少要对这 M 个点计算归属。哈希聚合在内存足够时预期线性，排序聚合可能需要 O(M\\log M) 次比较。传给客户端的要素数只反映非空格数。",
     "crumbs": [
-      "<span class='chapter-number'>5</span>  <span class='chapter-title'>把上千个点放进一张瓦片</span>"
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>瓦片范围与分层聚合</span>"
     ]
   },
   {
     "objectID": "02-tiles.html#同一格为什么会有两个数",
     "href": "02-tiles.html#同一格为什么会有两个数",
-    "title": "5  把上千个点放进一张瓦片",
-    "section": "5.3 同一格为什么会有两个数？",
-    "text": "5.3 同一格为什么会有两个数？\n假设这个父格横跨两张瓦片，两处拥堵在西侧，事故在东侧，三个点都离开瓦片边线。西侧响应给出 n=2，东侧给出 n=1，两边画出的却是同一块完整的父格。若直接用后一块覆盖前一块，数量就随请求返回的顺序变化。\n聚合结果只带总数和类型分布，没有父格编号。若客户端要跨瓦片汇总，需要先约定稳定的格号和边界点归属。放大到第 13 级后还要考虑 500 条上限，不能用点的数量反推上一层的总数。\n边界还有一个实现细节。_cell_to_ring 将 h3-py 给出的顶点逐个换序，没有显式把首点追加到末尾。对要求多边形首尾坐标相同的客户端，应检查返回环是否闭合。若求边界时抛出异常，应用会跳过该格。",
+    "title": "5  瓦片范围与分层聚合",
+    "section": "5.3 跨瓦片格的局部计数",
+    "text": "5.3 跨瓦片格的局部计数\n\n\n\n\n\n\n\n瓦片甲瓦片乙\n拥堵 2拥堵 1 · 事故 1\nn = 2n = 2\n\n图 5.1示意数据，假定四个不同事件属于同一父格，均未压线。虚线为瓦片边界，圆点为拥堵，菱形为事故。两次查询绘制整格，统计各自范围内的点。\n\n图中任取一侧的 n 都会少算一半。若正好有点压线，直接相加又可能多算。聚合要素只带 n 和 types，没有格号或事件编号，客户端无法从两个计数恢复交集。若业务需要稳定的整格统计，可改为按格号请求整格并附带统计时刻。若只需拼接明细，应按 event_id 去重并检查 500 条截断。",
     "crumbs": [
-      "<span class='chapter-number'>5</span>  <span class='chapter-title'>把上千个点放进一张瓦片</span>"
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>瓦片范围与分层聚合</span>"
+    ]
+  },
+  {
+    "objectID": "02-tiles.html#几何输出的检查",
+    "href": "02-tiles.html#几何输出的检查",
+    "title": "5  瓦片范围与分层聚合",
+    "section": "5.4 几何输出的检查",
+    "text": "5.4 几何输出的检查\n应用用 h3-py 从父格号求完整边界，交换纬经顺序后作为 Polygon 的外环。_cell_to_ring 对异常或不足三个顶点返回空列表，调用方跳过该格。另一个独立问题是线性环应首尾相同。第七讲的样本得到六个顶点，最后一点与第一点不同，当前函数没有追加首点。严格校验器可能拒绝这一 Polygon。\n回归检查应分别断言类型计数之和等于 n、输出格数与有效分组数一致、各外环首尾相同且至少含四个位置。最后一项在当前样本上会失败。不能根据宽松渲染器画出了多边形就推断数据已经闭环。\n源码核对　层级选择与要素构造 · 瓦片查询 · GeoJSON 线性环规范",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>瓦片范围与分层聚合</span>"
     ]
   },
   {
     "objectID": "06-index-boundary.html",
     "href": "06-index-boundary.html",
-    "title": "6  哪些条件适合写进索引",
+    "title": "6  查询计划与更新冲突",
     "section": "",
-    "text": "6.1 把查询条件拆成两类\n设想一张表里有三十万起事件，只有十万起还在使用。每次查一个路口时，历史记录仍然有审计价值，但绝大多数都可以提前排除。迁移脚本把这个判断写进了部分索引。\n状态变化由写操作触发。从活跃改为已撤回时，数据库也可以移除对应的索引项。到期却可能发生在两个请求之间，时钟经过 08:39 时没有任何行被改写。把 now() 放到这种索引谓词里，既无法随时钟刷新，也不满足 PostgreSQL 对不可变表达式的要求。\n因此实时查询同时要求 status = 'ACTIVE' 和 expire_at &gt; now()。过期扫描采用相反的不等式，并使用按过期时刻排列的活跃行索引。",
+    "text": "6.1 活动行与部分索引\n值班人员发现两件事。一张瓦片覆盖的范围很小，数据库却检查了大量行。第二件事与读写顺序有关，两名不同用户都确认了拥堵，详情却只显示一票。前者要核对索引实际作用于哪个表达式，后者要核对写入所依据的版本。即使两次查询都很快，读写之间仍能插入另一个请求。\n迁移在 evt.event 上建了五个部分索引，均以活动状态限制收录范围。下表列出可以利用的条件。实际选择由优化器决定。\n一行记录可以在没有任何写入时到期。数据库不会因为时间超过了 expire_at 就把它从活动索引中移除。将 now() 写进部分索引谓词也不成立，索引定义要求相关函数具有不可变性。迁移只把状态写进谓词，查询时再比较期限，扫描提交后终态行才不再满足谓词。\n若某一时刻有 A 个活动行，其中 D 个已到期，那么未加空间和类型约束的可见行数为 A-D。当 D 较大时，可以先查扫描是否落后。只看全表中终态行的比例，无法解释这部分额外过滤。",
     "crumbs": [
-      "<span class='chapter-number'>6</span>  <span class='chapter-title'>哪些条件适合写进索引</span>"
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>查询计划与更新冲突</span>"
     ]
   },
   {
     "objectID": "06-index-boundary.html#把查询条件拆成两类",
     "href": "06-index-boundary.html#把查询条件拆成两类",
-    "title": "6  哪些条件适合写进索引",
+    "title": "6  查询计划与更新冲突",
     "section": "",
-    "text": "场景\n可利用的键\n还需检查\n\n\n\n\n合并上报\n分辨率 9 格号、类型\n观察时间与创建顺序\n\n\n路段匹配\n非空的路段编号\n是否到期、分数排序\n\n\n走廊查询\n格号索引、地理列 GiST\n到路线的实际距离\n\n\n待处理通知\n未处理行的编号\n批次上限与处理结果",
+    "text": "索引键\n访问方法\n仍需处理的条件\n\n\n\n\nh3_res9, type_code\nB-tree\n合并时间窗和建档顺序\n\n\nh3_res8\nB-tree\n走廊的距离与期限\n\n\nroad_segment_id\nB-tree，另排除空值\n期限和分数顺序\n\n\nexpire_at\nB-tree\n扫描时更新状态、写通知\n\n\ngeom\nGiST，地理点\n距离复核或其他过滤",
     "crumbs": [
-      "<span class='chapter-number'>6</span>  <span class='chapter-title'>哪些条件适合写进索引</span>"
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>查询计划与更新冲突</span>"
     ]
   },
   {
     "objectID": "06-index-boundary.html#怎样验证查询计划",
     "href": "06-index-boundary.html#怎样验证查询计划",
-    "title": "6  哪些条件适合写进索引",
-    "section": "6.2 怎样验证查询计划",
-    "text": "6.2 怎样验证查询计划\n先在有代表性的数据上执行只读查询，比较计划中的估计行数、实际行数和缓冲区读取量。\nEXPLAIN (ANALYZE, BUFFERS)\nSELECT id FROM evt.event\nWHERE status = 'ACTIVE' AND expire_at &gt; now()\n  AND road_segment_id = ANY(ARRAY['east-17','east-18'])\nORDER BY score DESC LIMIT 200;\n若取回的候选很少，排序仍可能很便宜。若换成大范围瓦片，返回的多边形虽少，参加聚合的点却很多。特别要检查瓦片判定里的 geom::geometry 转换。已有 GiST 建在 geography 列上，表达式不同，不能仅凭索引存在就断定这条查询用了它。应看实际计划里的 Index Cond 和 Filter。",
+    "title": "6  查询计划与更新冲突",
+    "section": "6.2 瓦片表达式与执行计划",
+    "text": "6.2 瓦片表达式与执行计划\n路线的 ST_DWithin 直接使用 geography 列。瓦片对 geom::geometry 做 && 判断，操作数类型、表达式和操作符都变了。原有的地理点 GiST 不能直接充当这个几何表达式的索引。可以在独立实验库用下面的只读查询分离范围筛选成本。\nEXPLAIN (ANALYZE, BUFFERS, TIMING OFF)\nSELECT count(*)\nFROM evt.event AS e\nWHERE e.status = 'ACTIVE'\n  AND e.expire_at &gt; now()\n  AND e.geom::geometry &&\n      ST_Transform(ST_TileEnvelope(13, 4096, 4095), 4326);\n先确认该瓦片确有样本。记录扫描节点、Index Cond、Filter、实际返回行、过滤行和缓冲块读数。若出现多次循环，应结合 loops 看每次平均行数。ANALYZE 会实际执行语句。这个缩减查询省去了排序、取其他列和要素构造，不能用它的耗时代表接口延迟。\n在同一份测试数据的副本中，可比较下面这个候选索引。它没有列入当前迁移。用相同基准时间替换两次查询的 now()，更新统计信息后重复测量，最后再换回完整瓦片 SQL，检查返回集合和计划是否仍符合预期。\nCREATE INDEX trial_tile_active ON evt.event\nUSING gist ((geom::geometry))\nWHERE status = 'ACTIVE';\nANALYZE evt.event;",
     "crumbs": [
-      "<span class='chapter-number'>6</span>  <span class='chapter-title'>哪些条件适合写进索引</span>"
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>查询计划与更新冲突</span>"
     ]
   },
   {
     "objectID": "06-index-boundary.html#一张覆盖全城的瓦片",
     "href": "06-index-boundary.html#一张覆盖全城的瓦片",
-    "title": "6  哪些条件适合写进索引",
-    "section": "6.3 一张覆盖全城的瓦片",
-    "text": "6.3 一张覆盖全城的瓦片\n旧压测报告第 2.2 节记录过一张 z8 瓦片的执行计划。当时有 10 万条活跃事件，位图扫描遍历了这批记录，约 3.3 万条命中，再排序、分组。即使最后只画几个区域，也要先读完这些点，才能知道每个区域里有几起拥堵。\n那次单条 SQL 耗时 13.5 毫秒。下一章中同档位复测的 200 并发请求，中位延迟却有 3,426 毫秒。前者只计一次数据库执行，后者还要等连接、等其他查询让出处理器，并把结果送回客户端。两个数字不能直接相减来估算排队时间。核对今天的实现时，应从 PgEventRepository.tile_aggregate 取出实际 SQL，固定 z/x/y 和数据快照，重新查看计划。",
+    "title": "6  查询计划与更新冲突",
+    "section": "6.3 范围选择率",
+    "text": "6.3 范围选择率\n设瓦片包含 M 个可见点。若 A&gt;D，定义 f=M/(A-D)。当测试数据集中于一座城，低层级瓦片可能让 f 接近 1。即使有匹配的索引，也要读取大量事件并计算父格。若顺序读取代价更低，顺序扫描就是合理计划。缩小范围后还要观察候选数、回表读块和分组数是否一起下降。新增表达式索引还会增加插入开销和状态更新的维护成本。",
     "crumbs": [
-      "<span class='chapter-number'>6</span>  <span class='chapter-title'>哪些条件适合写进索引</span>"
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>查询计划与更新冲突</span>"
+    ]
+  },
+  {
+    "objectID": "06-index-boundary.html#同一行的两次确认",
+    "href": "06-index-boundary.html#同一行的两次确认",
+    "title": "6  查询计划与更新冲突",
+    "section": "6.4 同一行的两次确认",
+    "text": "6.4 同一行的两次确认\n回到投票。初始记录只有一份用户上报，分数为 0.5。甲乙都在 500 米内，都不是首报者。两个请求先后读到同一个旧版本，各自在内存中加一票，再先后完成各自的写事务。\n\n\n请求甲请求乙\n事件行\n\n\n读 0 票读 0 票\n\n写 1 票写 1 票\n明细 2 票　事件 1 票　分数 1.5\n\n图 6.1时间向下。每个写箭头代表一次独立提交，包含插票、更新事件、写通知。按仓储 SQL 推演，未在数据库中制造竞争。\n\n唯一键 (event_id, uid) 允许两张不同用户的票。save_verdict 用 WHERE id = … 定位，以应用传来的绝对值覆盖计数和分数。即使乙的写入等到甲提交，两份参数里的确认数都等于 1。串行读取再写入应得到 2 票和 2.5 分。下一讲将固定这两种读取顺序，直接比较仓储收到的参数。\n还可以用一条查询定位疑似覆盖。只比较经投票接口写入且保留全部明细的事件，导入时预置的计数需另行处理。\nSELECT e.id, e.confirm_count, count(v.id) AS votes\nFROM evt.event e\nLEFT JOIN evt.event_verdict v\n  ON v.event_id = e.id AND v.verdict = 'CONFIRM'\nGROUP BY e.id\nHAVING e.confirm_count &lt;&gt; count(v.id);",
+    "crumbs": [
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>查询计划与更新冲突</span>"
+    ]
+  },
+  {
+    "objectID": "06-index-boundary.html#三种冲突与处理范围",
+    "href": "06-index-boundary.html#三种冲突与处理范围",
+    "title": "6  查询计划与更新冲突",
+    "section": "6.5 三种冲突与处理范围",
+    "text": "6.5 三种冲突与处理范围\n\n\n\n\n\n\n\n\n交错顺序\n当前写条件\n可能结果\n\n\n\n\n两次判重都没找到候选\n新建只分配主键\n同一处拥堵建两条事件\n\n\n两次合并都读到零次补报\n编号相同且仍活动\n两份合并摘要，计数只加一\n\n\n投票读取后，撤回先提交\n投票只检查编号并写回状态\n旧票可能把已撤回行改回活动\n\n\n\n对已有行，一种改法是在同一事务内锁定并读取事件，重新检查状态和期限，再计算、写明细和通知。另一种是增加版本列，所有更新都带旧版本条件并递增版本。更新零行就回滚本次明细和通知，重读后重新裁决，限制重试次数。仅在原读方法里增加行锁，归还连接后仍然保护不了后续写入。\n判重未命中没有现成行可锁。若必须串行决定是否建档，可将判重和插入放入可串行化事务，对序列化失败重试整个事务。还要保留处理请求重发的独立键。按单个格号加唯一约束既挡不住相邻格，又会排斥同格内不同时窗的真实事件。\n源码核对　索引定义 · 读写条件 · PostgreSQL 表达式索引 · 索引定义限制",
+    "crumbs": [
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>查询计划与更新冲突</span>"
     ]
   },
   {
     "objectID": "07-benchmark.html",
     "href": "07-benchmark.html",
-    "title": "7  为什么缩小地图反而更慢",
+    "title": "7  边界实验与延迟分析",
     "section": "",
-    "text": "7.1 怎样读三组数据\n以下是仓库保留的一次历史压测。OSM 提供了北京的道路和点位，上报与投票负载由程序生成。一次请求的延迟包含排队、连接池等待、SQL、序列化和网络往返。\n实验固定北京的 50,287 个点位和 5,759 条道路，改变事件数量。A 档有一万条活跃事件、两万条终态事件，B 档各五万条，C 档分别为十万和二十万条。上报集中在少数热点，80% 的瓦片请求落在市中心。每个场景使用 200 并发，先预热 8 秒，再计时 45 秒。\n下表从第一轮结果中选取单进程场景。每格左边是每秒完成的请求数，右边是请求的中位延迟，均四舍五入到整数。\n两份结果文件中最高错误率为 0.11%。场景生成器对同一热点事件只发 CONFIRM。分散投票则随机选择活跃事件，以 75% 的概率确认、25% 的概率否认。两行既改变了投票分布，也改变了并发写入同一行的机会。\n上报在 A 和 C 两档分别为 338 和 384 QPS，同期 z8 瓦片从 339 降到 37 QPS。实验同时增大了活跃行和历史行数量，因此无法只凭这组数字分离两者的贡献。C 档没有这两种投票场景的读数，表中保留空缺。",
+    "text": "7.1 固定输入与运行方法\n把路线走廊放宽到 3 000 米，距路线约 2.2 千米的 U 仍未出现。要定位原因，先验证 U 是否进入候选格，再单独验证距离条件。直接增加请求并发量，既不能定位漏选，也会混入连接等待和排队时间。\n从仓库根目录执行。项目要求 Python 3.14 或以上，uv.lock 固定依赖版本。脚本从当前源码树导入领域对象、用例和测试工厂，读取一份仓库中的汇总文件。下面的两项检查都无需启动应用或连接数据库。\n本次用 Python 3.14.10 和 h3-py 4.5.1 执行实验脚本，领域测试通过 13 项。运行环境限制为半核，检查串行执行，只核对结果。--noconftest 排除数据库装配，不能据此判断集成测试通过。以下各组使用独立的初始事件。\nwrites() 显式指定候选和读到的版本。实际运行了合并、投票和权重计算，未执行唯一约束、行锁或提交。要验证数据库交错，应在独立库以两个请求为一组，等两次 get 都返回后再依次放行保存，用第六讲的查询比较明细与事件行。",
     "crumbs": [
-      "<span class='chapter-number'>7</span>  <span class='chapter-title'>为什么缩小地图反而更慢</span>"
-    ]
-  },
-  {
-    "objectID": "07-benchmark.html#怎样读三组数据",
-    "href": "07-benchmark.html#怎样读三组数据",
-    "title": "7  为什么缩小地图反而更慢",
-    "section": "",
-    "text": "场景\nA 档 QPS / p50\nB 档 QPS / p50\nC 档 QPS / p50\n\n\n\n\n上报（热点判重）\n338 / 353ms\n488 / 291ms\n384 / 342ms\n\n\n单一热点事件确认（verdict-hot-event）\n386 / 335ms\n336 / 362ms\n—\n\n\n分散投票（verdict-spread）\n469 / 304ms\n347 / 346ms\n—\n\n\n瓦片 z8（聚合）\n339 / 355ms\n120 / 1661ms\n37 / 5440ms\n\n\n瓦片 z14（明细）\n527 / 358ms\n188 / 1050ms\n78 / 2574ms\n\n\n路线召回（10km）\n428 / 325ms\n265 / 434ms\n355 / 522ms\n\n\n混合负载（读 7 写 3）\n351 / 367ms\n223 / 536ms\n153 / 1110ms",
-    "crumbs": [
-      "<span class='chapter-number'>7</span>  <span class='chapter-title'>为什么缩小地图反而更慢</span>"
-    ]
-  },
-  {
-    "objectID": "07-benchmark.html#修改索引后再看同一条查询",
-    "href": "07-benchmark.html#修改索引后再看同一条查询",
-    "title": "7  为什么缩小地图反而更慢",
-    "section": "7.2 修改索引后再看同一条查询",
-    "text": "7.2 修改索引后再看同一条查询\n当时把空间 GiST 索引从全表缩小到活跃行。第二轮结果共 15 条，下表选取其中三条，与第一轮的同名场景对照。\n\n\n\n场景\n修改前\n修改后\n\n\n\n\nB / 5 公里区域查询\n83 QPS / 2385ms\n169 QPS / 1155ms\n\n\nC / 瓦片 z8\n37 QPS / 5440ms\n58 QPS / 3426ms\n\n\nC / 瓦片 z14\n78 QPS / 2574ms\n110 QPS / 1795ms\n\n\n\n5 公里区域查询的历史场景名为 nearby-5k。当前的 API 和 benchmark/run_bench.py 的 FULL_MATRIX 均已移除这一入口。路线查询也能传 5,000 米，但它先用沿线格子过滤，与旧的圆形范围查询口径不同。\nC 档的 z8 瓦片中位延迟仍有 3.4 秒。对同样的瓦片做一次低并发查询，再与 200 并发时的连接等待对照，才能判断应该缩减参与聚合的点，还是减少相同查询的重复执行。缓存还要解决更新频率问题。一个事件过期时，旧瓦片最多允许保留多久？",
-    "crumbs": [
-      "<span class='chapter-number'>7</span>  <span class='chapter-title'>为什么缩小地图反而更慢</span>"
+      "<span class='chapter-number'>7</span>  <span class='chapter-title'>边界实验与延迟分析</span>"
     ]
   },
   {
     "objectID": "07-benchmark.html#复现实验的边界",
     "href": "07-benchmark.html#复现实验的边界",
-    "title": "7  为什么缩小地图反而更慢",
-    "section": "7.3 复现实验的边界",
-    "text": "7.3 复现实验的边界\n原测试使用 PostgreSQL 17、一个 uvicorn worker、上限 50 的连接池。默认应用配置的连接池上限是 10，直接启动不会得到相同的排队条件。实验目录保留了场景生成器、种子数据脚本和结果。对比两版时，固定活跃事件数量、瓦片编号、连接池和并发度，并为每次写入实验恢复相同的初始数据。",
+    "title": "7  边界实验与延迟分析",
+    "section": "",
+    "text": "uv sync --frozen\nPYTHONPATH=.:src uv run --frozen python docs-book/resources/experiment.py\nuv run --frozen pytest --noconftest -q tests/test_domain.py\n\n\n\n\n\n\n\n\n操作\n核对结果\n\n\n\n\n12:00 观察，12:02 建档，12:08 合并，12:12 他人确认\n分数 2，12:42 恰好到期\n\n\n同样合并，改为零权重确认，随后三次全权重否认\n仍活动，分数 −2，否认数 3\n\n\n首报在 S，补报在 T，仓储返回首报为候选\n保留 S，补报数 1，分数 1\n\n\n两人依次确认只有首报的事件\n第二次保存参数为 2 票、2.5 分\n\n\n两次均读取首报的副本\n第二次保存参数为 1 票、1.5 分",
     "crumbs": [
-      "<span class='chapter-number'>7</span>  <span class='chapter-title'>为什么缩小地图反而更慢</span>"
+      "<span class='chapter-number'>7</span>  <span class='chapter-title'>边界实验与延迟分析</span>"
+    ]
+  },
+  {
+    "objectID": "07-benchmark.html#候选集与距离对照",
+    "href": "07-benchmark.html#候选集与距离对照",
+    "title": "7  边界实验与延迟分析",
+    "section": "7.2 候选集与距离对照",
+    "text": "7.2 候选集与距离对照\n赤道上从 (0°,0°) 到 (0.01°,0°) 的折线长 1 111.951 米。应用得到 6 个采样点，两个分辨率的一环并集分别有 19 格和 13 格。脚本读取传给 route_recall 的参数，确认传入的是原始两点折线和 3 000 米半径。把三个测试点分别投影到同经度的赤道点，以领域函数计算球面距离。\n\n\n\n点\n球面距离（米）\n9 层\n8 层\n通过格号条件\n\n\n\n\nP\n111.195\n是\n是\n是\n\n\nQ\n333.585\n是\n是\n是\n\n\nU\n2 223.902\n否\n否\n否\n\n\n\n另有一组预置返回行用于检查排序。直连事件 1 在周边结果里再次出现，事件 2 只有周边记录。最终依次得到 (1, true, 0.0) 和 (2, false, 110.6)。这里的 110.6 来自替身输入 110.57 的舍入，与表中的球面距离无关。\n独立的 PostGIS 对照只需以下只读 SQL。它去掉了格号、路段和结果条数限制，直接测量点到原始地理线的距离。可用它检验 200 米和 3 000 米两种阈值，避免把球面近似当作数据库结果。\nWITH samples(label, lat) AS (\n  VALUES ('P', 0.001), ('Q', 0.003), ('U', 0.020)\n), pairs AS (\n  SELECT label,\n    ST_SetSRID(ST_MakePoint(0.005, lat::float8), 4326)::geography AS p,\n    'SRID=4326;LINESTRING(0 0,0.01 0)'::geography AS line\n  FROM samples\n)\nSELECT label, ST_Distance(p, line) AS metres,\n       ST_DWithin(p, line, 200) AS within_200,\n       ST_DWithin(p, line, 3000) AS within_3000\nFROM pairs ORDER BY label;\n预期第一列布尔值只有 P 为真，第二列全部为真。此处给出复核方法，未把这条 SQL 计为本次实测。扩大样本时，在同一快照取只按距离选出的事件编号集合 B，再加双层格号条件得到 C。关闭直连和两处截断，按编号取差集 B\\setminus C。当 |B|&gt;0 时，格号预筛的召回率是 |C|/|B|。空基准集应单列。三个特选点只能说明漏选存在，不能估计全城的漏选比例。",
+    "crumbs": [
+      "<span class='chapter-number'>7</span>  <span class='chapter-title'>边界实验与延迟分析</span>"
+    ]
+  },
+  {
+    "objectID": "07-benchmark.html#怎样读三组数据",
+    "href": "07-benchmark.html#怎样读三组数据",
+    "title": "7  边界实验与延迟分析",
+    "section": "7.3 瓦片延迟的历史样本",
+    "text": "7.3 瓦片延迟的历史样本\n下表来自仓库的一次存档，由 historical() 读取。A 档初始配置为 10 000 条活动记录、20 000 条终态记录。各场景沿用该档数据，先前请求可能已经改变事件分布。存档并发数为 200，预热 8 秒，目标测量窗口 45 秒。这里没有重跑并发压测。\n\n\n\n层级\n请求数\nP50（毫秒）\nP95（毫秒）\n错误数\n\n\n\n\n8\n15 417\n354.9\n1 937.3\n0\n\n\n11\n12 939\n700.1\n789.1\n0\n\n\n14\n24 133\n358.0\n490.6\n0\n\n\n\n层级 8 的中位数低于层级 11，P95 却约为其 2.46 倍。两者分别聚合到分辨率 6 和 8，层级 14 又换成最多 500 条的点查询。场景以 0.8 的概率从热点列表取瓦片，多个热点坐标可能映射到同一编号。不同层级既改变了查询范围，也改变了请求落在各瓦片的频率。\nLoadRunner 从发起 HTTP 调用开始计时，按完成时间排除预热。对升序的 n&gt;0 个延迟样本，分位数 p 取从零开始的下标 \\min(\\lfloor np\\rfloor,n-1)。例如层级 8 的 P95 取下标 14 646。HTTP 错误响应有耗时，抛出异常的请求只进入请求与错误计数。停止发新请求后还要等待在途请求，实际计时分母可能超过 45 秒。",
+    "crumbs": [
+      "<span class='chapter-number'>7</span>  <span class='chapter-title'>边界实验与延迟分析</span>"
+    ]
+  },
+  {
+    "objectID": "07-benchmark.html#修改索引后再看同一条查询",
+    "href": "07-benchmark.html#修改索引后再看同一条查询",
+    "title": "7  边界实验与延迟分析",
+    "section": "7.4 索引对照的控制变量",
+    "text": "7.4 索引对照的控制变量\n选定一张热点瓦片和一张稀疏瓦片。对每张分别固定数据副本、时间、层级、坐标、查询列和统计信息。对照组只用迁移中的索引，实验组额外建几何表达式索引。两组都先核对结果，再交替测量，分开报告首次访问与缓存预热后的读块、扫描行数和耗时。\n若扫描行数明显下降而接口延迟不变，下一步应分别量取连接等待、SQL、边界生成和 JSON 序列化。若扫描行数本来就接近输出点数，则先检查分组数量和响应体积。历史汇总没有这些分项，无法从三行分位数计算新增索引的收益。\n源码核对　取样 · 计时与分位数 · PostGIS 距离谓词",
+    "crumbs": [
+      "<span class='chapter-number'>7</span>  <span class='chapter-title'>边界实验与延迟分析</span>"
     ]
   },
   {
     "objectID": "08-api.html",
     "href": "08-api.html",
-    "title": "8  上报、确认与查找",
+    "title": "8  接口契约与回归验证",
     "section": "",
-    "text": "8.1 先确认服务连接的库\n按 README 的首次初始化步骤新建空的 eventplatform_demo，启用 PostGIS 与 h3 扩展并运行迁移。如果已在 README 中启动服务，直接在另一终端发送下面的请求。若只建好了库，在仓库根目录这样启动。\n省略连接配置时默认库是 eventplatform。集成测试另用 eventplatform_test，会删除并重建业务模式。三者应分开使用。",
+    "text": "8.1 测试环境与时钟\n客户端拿到 201 后，需要决定是新增一个标记，还是刷新地图中已有的标记。两种写入都返回同一状态码，应读取 merged，用 event_id 关联后续请求。下面把导读的两份报告送入独立测试环境，依次检查挂接路段、重投与撤回。预期结果由接口和仓储代码推导。\n为本例准备空的 PostgreSQL 实验库。先启用 PostGIS 和提供 h3index、h3_cell_to_parent 的 h3 扩展，再在空库应用一次 migrations/001_init.sql。将 EVT_DATABASE_URL 设为该库的连接串。启动前可在目标库执行下面的检查。\n应查到两个扩展、30 分钟的拥堵期限和零条事件。集成测试装配会删除并重建 evt 模式，不可指向需要保留数据的库。应用启动时会记录数据库连接配置，实验请用隔离凭据并限制日志访问。\n设 EVENT_BASE_URL 为该测试服务的根地址，不含 /v1。GET /healthz 固定返回 {\"status\":\"ok\"}，没有执行查库操作。目录在启动时载入，修改类型期限后需重新装载。以下示例省略 occurred_at，两次上报在十分钟内完成。若自行传入时间，建议显式标明 UTC 偏移。接口会把无时区的时间直接当作 UTC，重放多天前的记录会影响可见性。",
     "crumbs": [
-      "<span class='chapter-number'>8</span>  <span class='chapter-title'>上报、确认与查找</span>"
+      "<span class='chapter-number'>8</span>  <span class='chapter-title'>接口契约与回归验证</span>"
     ]
   },
   {
     "objectID": "08-api.html#先确认服务连接的库",
     "href": "08-api.html#先确认服务连接的库",
-    "title": "8  上报、确认与查找",
+    "title": "8  接口契约与回归验证",
     "section": "",
-    "text": "EVT_DATABASE_URL=postgresql://localhost:5432/eventplatform_demo \\\n  uv run uvicorn event_platform.api.main:app --port 8300",
+    "text": "SELECT current_database(), current_user;\nSELECT extname, extversion FROM pg_extension\nWHERE extname IN ('postgis', 'h3');\nSELECT code, default_ttl FROM evt.event_type WHERE code = 'JAM';\nSELECT count(*) FROM evt.event;\n\nuv run --frozen uvicorn event_platform.api.main:app --workers 1",
     "crumbs": [
-      "<span class='chapter-number'>8</span>  <span class='chapter-title'>上报、确认与查找</span>"
+      "<span class='chapter-number'>8</span>  <span class='chapter-title'>接口契约与回归验证</span>"
     ]
   },
   {
     "objectID": "08-api.html#从上报拿到路线上的标记",
     "href": "08-api.html#从上报拿到路线上的标记",
-    "title": "8  上报、确认与查找",
-    "section": "8.2 从上报拿到路线上的标记",
-    "text": "8.2 从上报拿到路线上的标记\n先保存新事件编号，再让另一位用户在原地确认，最后查询经过该路段的路线。\nbase=http://localhost:8300\nresponse=$(curl -fsS \"$base/v1/events\" -H 'Content-Type: application/json' \\\n  -d '{\"type_code\":\"JAM\",\"lng\":116.457,\"lat\":39.908,\"uid\":100,\"road_segment_id\":\"east-17\"}')\nid=$(printf '%s' \"$response\" | python3 -c 'import json,sys;print(json.load(sys.stdin)[\"event_id\"])')\ncurl -fsS \"$base/v1/events/$id/verdicts\" -H 'Content-Type: application/json' \\\n  -d '{\"uid\":200,\"verdict\":\"CONFIRM\",\"lng\":116.457,\"lat\":39.908}'\ncurl -fsS \"$base/v1/route/events\" -H 'Content-Type: application/json' \\\n  -d '{\"segment_ids\":[\"east-17\"],\"route\":[[116.44,39.90],[116.48,39.91]],\"corridor_m\":600}'\n初次上报的 merged 应为 false，得分 0.5。确认位置与上报位置重合，权重为 1。查看路线返回的 features[0].properties，应能找到刚才保存的 event_id。其余关键字段如下。\n{\n  \"score\": 1.5,\n  \"on_route\": true,\n  \"distance_m\": 0.0,\n  \"weak_expose\": false,\n  \"needs_verification\": true\n}\neast-17 命中路段编号，因此直连查询给出零距离。1.5 分已越过弱提示门槛，仍低于 2 分的待核实门槛。若只重发第二个请求，事件仍活跃时会返回 duplicate=true，分数保持不变。重跑整组命令则可能触发上报合并，第一步就会改变分数。",
+    "title": "8  接口契约与回归验证",
+    "section": "8.2 按编号核对写入和查询",
+    "text": "8.2 按编号核对写入和查询\n将下面两段 Python 顺序放入同一脚本，在仓库的开发环境中运行。每次从新的空实验库开始。先把 A 和 B 分别挂到 S 和 T，再用两条路线请求核对合并留下的位置。\nimport os\nimport httpx\n\nclient = httpx.Client(base_url=os.environ[\"EVENT_BASE_URL\"], timeout=10)\n\ndef post(path, body, expected=200):\n    response = client.post(\"/v1/\" + path, json=body)\n    assert response.status_code == expected, response.status_code\n    return response.json()\n\ndef route(segment, **kwargs):\n    body = {\"segment_ids\": [segment], **kwargs}\n    return post(\"route/events\", body)[\"features\"]\n\na = dict(type_code=\"JAM\", lng=0, lat=0, uid=101, road_segment_id=\"S\")\nb = dict(a, lng=0.002, uid=102, road_segment_id=\"T\")\nfirst = post(\"events\", a, 201)\nsecond = post(\"events\", b, 201)\neid = first[\"event_id\"]\nassert not first[\"merged\"] and second[\"merged\"]\nassert second[\"event_id\"] == eid and second[\"score\"] == 1\nassert route(\"T\") == []\ndirect, = route(\"S\")\nassert direct[\"properties\"][\"event_id\"] == eid\nassert direct[\"properties\"][\"on_route\"]\nassert direct[\"geometry\"][\"coordinates\"] == [0, 0]\n现在给 T 加一条经过 A 的合成折线，专门检查周边分支。两点重合时，周边的实际距离也可以为零。随后让第三人确认两次，检查第二次是否又加了一票。最后由首报者撤回。\nnear, = route(\"T\", route=[[0, 0], [0.01, 0]], corridor_m=200)\nprops = near[\"properties\"]\nassert props[\"event_id\"] == eid and not props[\"on_route\"]\nassert props[\"distance_m\"] == 0\n\npath = f\"events/{eid}\"\nvote = dict(uid=103, verdict=\"CONFIRM\", lng=0, lat=0)\nassert not post(path + \"/verdicts\", vote)[\"duplicate\"]\nassert post(path + \"/verdicts\", vote)[\"duplicate\"]\ndetail = client.get(\"/v1/\" + path).raise_for_status().json()\nassert (detail[\"report_count\"], detail[\"confirm_count\"]) == (1, 1)\nassert detail[\"score\"] == 2 and not detail[\"needs_verification\"]\nassert detail[\"distance_m\"] == -1\n\npost(path + \"/withdraw\", {\"uid\": 102}, 400)\nresult = post(path + \"/withdraw\", {\"uid\": 101})\nassert result[\"status\"] == \"RESOLVED\"\nassert route(\"S\") == []\nassert client.get(\"/v1/\" + path).json()[\"status\"] == \"RESOLVED\"\npost(path + \"/verdicts\", vote, 409)\nclient.close()\n首报者仍为 101。102 的报告虽已并入，却没有取得撤回权限。撤回前重复投票触发唯一约束，事务回滚后用例重新读取事件，返回 duplicate=true。撤回后再提交原票，领域方法先遇到终态，尚未执行插票就已返回冲突。重复请求的结果取决于事件当时的状态。",
     "crumbs": [
-      "<span class='chapter-number'>8</span>  <span class='chapter-title'>上报、确认与查找</span>"
+      "<span class='chapter-number'>8</span>  <span class='chapter-title'>接口契约与回归验证</span>"
     ]
   },
   {
     "objectID": "08-api.html#请求和返回值",
     "href": "08-api.html#请求和返回值",
-    "title": "8  上报、确认与查找",
-    "section": "8.3 请求和返回值",
-    "text": "8.3 请求和返回值\n\n\n\n\n\n\n\n\n请求\n必填输入\n要检查的响应\n\n\n\n\nPOST /v1/events\ntype_code、lng、lat\n201，event_id、merged、score、expire_at\n\n\nPOST /v1/events/{event_id}/verdicts\nuid、verdict、lng、lat\nduplicate、status、score\n\n\nGET /v1/events/{event_id}\n事件编号\n当前详情，终态仍可查询\n\n\nPOST /v1/events/{event_id}/withdraw\nuid\n状态变为 RESOLVED\n\n\nPOST /v1/route/events\nsegment_ids，至少含一个字符串\nGeoJSON 点，含 on_route、distance_m\n\n\nGET /v1/tiles/{z}/{x}/{y}\n层级和瓦片号\n第 13 级起为点，更小层级为聚合多边形\n\n\n\n上报来源默认为 USER，也允许 MINED 和 PARTNER。方向码取 0 到 255。走廊参数为 0 到 5,000 米，传入路线时至少给两个经纬度对。撤回时，服务只在首次上报留有 reporter_uid 时比对用户编号。匿名上报会跳过这项检查。请求体中的 uid 由客户端传入，接入时需要另外验证身份。",
+    "title": "8  接口契约与回归验证",
+    "section": "8.3 请求约束与返回结构",
+    "text": "8.3 请求约束与返回结构\n以下业务路径均以 /v1 开头。完整字段见已发布的 OpenAPI。路线的要素属性在代码中逐项组装，契约里的通用对象类型没有写出所有约束。\n\n\n\n\n\n\n\n\n方法与路径\n输入约束\n成功响应\n\n\n\n\nPOST /events\n类型长度 1 至 32，经度 ±180° 内，纬度 ±90° 内\n201，编号、合并标记、状态、分数、期限\n\n\nGET /events/{id}\n整数编号\n200，含终态的单条详情\n\n\nPOST /events/{id}/verdicts\n正整数用户编号、确认或否认、经纬度\n200，含重复标记\n\n\nPOST /events/{id}/withdraw\n整数用户编号\n200，编号和新状态\n\n\nPOST /route/events\n至少一个路段编号，半径 0 至 5 000 米\n200，点要素集合\n\n\nGET /tiles/{z}/{x}/{y}\n层级 0 至 22，列、行非负\n200，按层级返回面或点集合\n\n\n\n路线的 route 若提供，至少要有两个经纬度对。模型没有对每个数值施加上报接口那样的经纬度范围限制。省略折线但给出正半径仍只执行直连。瓦片路径也没有校验 x,y&lt;2^z，调用方应先核对编号。要查看赤道上的 A，可检查 GET /v1/tiles/13/4096/4095 及其相邻瓦片，按编号核对边界重复。\n详情的 distance_m=-1 表示没有计算距离。路线必须结合 on_route 解释零值。瓦片点要素没有这两个字段。详情也不直接返回路段编号，所以本例用直连查询验证挂接结果。仓储里虽有 search_active，当前路由没有注册按半径搜索的 HTTP 接口。",
     "crumbs": [
-      "<span class='chapter-number'>8</span>  <span class='chapter-title'>上报、确认与查找</span>"
+      "<span class='chapter-number'>8</span>  <span class='chapter-title'>接口契约与回归验证</span>"
     ]
   },
   {
     "objectID": "08-api.html#常见失败",
     "href": "08-api.html#常见失败",
-    "title": "8  上报、确认与查找",
-    "section": "8.4 常见失败",
-    "text": "8.4 常见失败\n请求体校验失败或未知事件类型返回 422，找不到事件返回 404，终态上继续投票返回 409。已知上报者时，其他人尝试撤回会收到 400。可从 OpenAPI 文件 查看字段约束，运行中的服务还提供 /docs 和 /healthz。",
+    "title": "8  接口契约与回归验证",
+    "section": "8.4 失败响应与重试",
+    "text": "8.4 失败响应与重试\n\n\n\n\n\n\n\n\n状态码\n可复现条件\n调用方处理\n\n\n\n\n422\n空的路段列表，或上报未知类型\n区分模型校验明细和类型目录错误\n\n\n404\n查询、投票或撤回指向不存在的编号\n检查环境与编号来源\n\n\n400\n已记录首报者，撤回人编号却不符\n核对首报身份\n\n\n409\n对终态投票，或合并写入时目标已关闭\n重读详情，重新判断动作是否仍有效\n\n\n\n首报没有 uid 时，撤回逻辑跳过编号不符检查。当前接口接收请求体里的身份字段，不能据此证明请求者身份。上报请求若超时，盲目重发会增加计数。投票请求若超时，重试也不能用反向投票覆盖旧票。实际接入时，应分别设计身份验证、上报请求键和更正投票的规则。\n回看导读，系统保留了两份上报摘要、一条事件和首报路段 S。单查 T 得到空集合，补入经过 A 的折线后才以周边身份找到该点。撤回后地图为空，详情仍在。一次回归检查应把这几项分别记录，只有这样才能区分合并、召回和可见性引起的差异。\n源码核对　路由 · 异常映射 · 投票与撤回",
     "crumbs": [
-      "<span class='chapter-number'>8</span>  <span class='chapter-title'>上报、确认与查找</span>"
+      "<span class='chapter-number'>8</span>  <span class='chapter-title'>接口契约与回归验证</span>"
     ]
   }
 ]

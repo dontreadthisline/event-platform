@@ -1,49 +1,74 @@
-# 一次上报怎样落库 {#sec-architecture}
+# 事件存储与事务边界 {#sec-architecture}
 
-一条拥堵报告进入服务后，至少要回答三个问题。它属于哪个事件？这次上报以后能否追查？事件改变后，谁会知道？这三个问题分别落在事件主表、上报明细和待处理消息表里。
+客户端提交拥堵类型、位置和路段，收到一个事件编号。若响应在途中丢失，值班人员怎样查明这次写入是否成功？要回答这个问题，先区分三个对象。报告描述一次观察，事件保存系统目前的判断，通知记录一次已提交的变更。三者的编号和生命周期各自独立。
+
+## 请求路径与连接范围 {#从-http-到数据库}
+
+启动时，`api/main.py` 打开连接池，`api/deps.py` 将同一个 PostgreSQL 仓储、类型目录、H3 适配器和 UTC 时钟交给各用例。目录从数据库一次装入内存。上报请求先查类型的有效期，再取时钟、编码位置、查找合并对象。一次 HTTP 请求可以先后借用多次连接。
 
 ```{=html}
-<figure class="evt-layers" aria-label="从接口到存储的五层分工">
-  <dl>
-    <div><dt>接口层</dt><dd>FastAPI 接收请求，Pydantic 校验字段。路由把领域异常映射成 HTTP 状态码。</dd></div>
-    <div><dt>应用层</dt><dd>上报用例读取有效期、查找候选，再决定新建事件或合并上报。</dd></div>
-    <div><dt>领域层</dt><dd>Event 计算分数、续期并判断状态。Protocol 定义仓储、格号计算和时钟接口。</dd></div>
-    <div><dt>基础设施层</dt><dd>H3PyProvider 算格号，PgEventRepository 用连接池执行查询和写事务。</dd></div>
-    <div><dt>PostgreSQL</dt><dd>evt 模式下的五张表保存事件和变更记录。PostGIS 和 h3 扩展处理空间查询。</dd></div>
-  </dl>
-  <figcaption>上报用例通过 EventRepository 读写事件，启动时接入 PostgreSQL 仓储。</figcaption>
+<figure class="plate">
+<svg viewBox="0 0 460 354" role="img" aria-label="请求进入 FastAPI。上报用例读取目录和 H3，仓储分两次连接查候选、提交写入。后台扫描和消费另行访问数据库。">
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#6b6150"/></marker></defs>
+<g stroke="#b7ab8a" fill="#efe7d3">
+<rect x="9" y="5" width="260" height="40"/><rect x="9" y="73" width="260" height="56"/>
+<rect x="306" y="73" width="145" height="56"/><rect x="9" y="157" width="260" height="41"/>
+<rect x="306" y="157" width="145" height="41"/>
+<rect x="9" y="230" width="442" height="116" fill="none"/>
+<rect x="25" y="265" width="124" height="62" fill="#f1e2cd" stroke="#a63a2a"/>
+<rect x="167" y="265" width="268" height="62" fill="#dfe9df" stroke="#2f6b52"/>
+</g>
+<g stroke="#6b6150" fill="none" stroke-width="1.5" marker-end="url(#arrow)">
+<path d="M139 45V72"/><path d="M269 101H305"/><path d="M139 129V156"/>
+<path d="M87 198V264"/><path d="M212 198V264"/><path d="M378 198V229"/>
+</g>
+<text x="139" y="31">FastAPI · POST /v1/events</text>
+<text x="139" y="95">ReportEventUseCase</text><text x="139" y="118">新建或合并事件</text>
+<text x="378" y="95">类型目录 · 时钟</text><text x="378" y="118">H3PyProvider</text>
+<text x="139" y="183">PgEventRepository</text><text x="378" y="183">扫描 · 消费</text>
+<text x="333" y="253">PostgreSQL / PostGIS</text>
+<text x="87" y="291" fill="#a63a2a">① 读取候选</text><text x="87" y="314">event</text>
+<text x="301" y="291" fill="#2f6b52">② 一次写事务</text><text x="301" y="314">event · event_report · outbox</text>
+</svg>
+<figcaption><b>图 1.1</b>上报路径。箭头表示调用，① 和 ② 是相继进入的连接上下文。底部绿色区域标出共同提交的三项写入。</figcaption>
 </figure>
 ```
 
-## 从 HTTP 到数据库
+`find_merge_candidate` 读完就归还连接。应用在内存中创建或修改 `Event`，随后调用 `insert_event` 或 `save_merge`。即便连接池恰好再次交出同一条连接，前一次读取与后一次写入之间也没有持续持有的行锁。这个间隔决定了[第六讲](06-index-boundary.qmd)的冲突条件。
 
-启动时，FastAPI 的 `lifespan` 建立连接池，装配时钟、H3 计算器和数据库仓储，加载事件类型字典，最后启动过期扫描和消息处理循环。字典中的有效期会缓存在进程内，直接修改数据库后要考虑重新加载。
+## 五张表与两种计数 {#五张表各自保留什么}
 
-以一次 `POST /v1/events` 为例，沿下面的顺序可以在源码里找到每一次数据变化。
-
-1. `api/routes/events.py` 检查经纬度、来源和方向，补齐缺失的观察时间，把请求转成上报命令。
-2. `application/report_event.py` 查类型字典，取有效期。再用观察位置生成 H3 候选格，调用仓储查询可合并事件。
-3. 若查到候选，`domain/event.py` 的 `merge_report` 增加上报次数和分数，重新计算过期时间。若未查到，用观察时间与类型的有效期创建事件。
-4. `infrastructure/pg_repositories.py` 在一次数据库事务中写入或更新主表，追加上报明细和待处理消息。调用方拿到事件编号和是否合并的标记。
-
-这里的仓储、时钟和格号计算器由 `api/deps.py` 传给用例，接口定义在 `domain/ports.py`。把时钟换成测试对象，就能让时间从 08:00 跳到 08:30，直接检查事件是否过期。领域层只用 Python 标准库。瓦片的多边形边界则由应用层 `query_tiles.py` 直接调用 h3-py 生成，单测这部分需要相应的库。
-
-## 五张表各自保留什么
-
-| 表 | 一行的含义 | 为什么要分开 |
+| `evt` 中的表 | 一行的含义 | 关联与限制 |
 |---|---|---|
-| event_type | 一种事件的默认有效期和严重程度 | 拥堵与施工的持续时间差别很大 |
-| event | 一处路况的当前状态 | 瓦片和路线查询可以直接读取 |
-| event_report | 一次上报的摘要及其归属 | 合并后仍可追踪报告来源 |
-| event_verdict | 某个用户对某个事件的一次判断 | 可以约束一人一票并保留当时的权重 |
-| outbox | 一次尚待处理或已处理的变化 | 业务事务提交后再处理通知 |
+| `event_type` | 一种事件的名称、默认期限与严重度 | `code` 为主键 |
+| `event` | 一次建档后不断更新的判断 | `id` 为主键，类型有外键 |
+| `event_report` | 一次上报的摘要和处理结果 | `target_event_id` 指向接收事件 |
+| `event_verdict` | 某用户的一票及当时的权重 | 事件与用户的组合唯一 |
+| `outbox` | 一条待处理或已处理的变更 | 有事件编号，未声明对应外键 |
 
-以编号 42 为例，第一位司机上报时插入 `event.id=42`，写一条指向 42 的 `NEW` 明细和一条 `CREATED` 消息。第二位司机上报并命中 42 时，只更新原行，另写 `MERGED` 明细与消息。现在有一条事件、两条上报、两条消息，还没有投票。若想知道位置和路段以谁为准，查看 `save_merge` 的更新列便能发现，第二次上报只改次数、分数、过期时间和最近核实时间。
+`event` 同时保存地理点、两个层级的格号和可空的路段文本。三者分别用于距离计算、集合查询和路段匹配。迁移没有建立能从位置推导路段的约束。传入的路段和坐标是否吻合，取决于调用方。
 
-## 同一次提交能保证什么
+首报生成 `NEW` 摘要，事件的 `report_count` 从 0 开始。此后每次合并写一行 `MERGED` 摘要，计数加一。对仅经此接口写入、串行成功、未经清理的事件，可以按下面的查询对账。示例只检查同一条语句能看到的数据。
 
-新建事件时，如果写入上报明细失败，已经插入的主表记录也会回滚。消息随业务数据一起提交，避免主表已经变了却根本没有留下待处理记录。后台的 `drain_outbox` 按编号选出最多 100 条未处理消息，写入 `processed_at`，提交后逐条记日志。每轮结束默认等两秒。如果进程在提交后、写日志前退出，下一轮不会重取这批消息。这个时间戳只能证明数据库做了标记，无法证明外部订阅者收到了通知。
+```sql
+SELECT e.id, e.report_count,
+       count(r.id) AS reports,
+       count(*) FILTER (WHERE r.result = 'NEW') AS firsts
+FROM evt.event AS e
+LEFT JOIN evt.event_report AS r ON r.target_event_id = e.id
+GROUP BY e.id
+HAVING count(r.id) <> 1 + e.report_count
+    OR count(*) FILTER (WHERE r.result = 'NEW') <> 1;
+```
 
-**先查候选，再写入事件**跨越了两个数据库操作。两位司机同时到达时，两次查询都可能看到空集，随后各自插入一行。另一种情况是两个用户同时读取同一事件，分别计算新分数，后提交的更新覆盖前一次计算。唯一键能拦住同一用户重复投票，解决不了不同用户的并发更新。
+导读中的两份报告对应 `reports = 2`、`report_count = 1`，查询应返回空集。摘要只含类型、经纬度、来源、观察时间和用户编号。第二份报告携带的路段、方向、元数据和证据均不在摘要里，也不改写首报的相应字段。因此，即使计数完全相符，单靠这五张表也无法重建第二次请求。
 
-复现后一个问题时，可以让两个事务都从 0.5 分读起，分别加 1 和 0.5。若最后只有 1.5 或 1.0 分，就应把读取与修改放进同一受保护的事务，或者引入版本号并在冲突时重算。这些是改进方案，当前仓储仍以计算后的值覆盖原字段。
+## 提交、重试与通知 {#同一次提交能保证什么}
+
+新建先用 `RETURNING id` 取得主键，再写摘要与 `CREATED` 通知。合并要求目标仍为 `ACTIVE`，更新零行会抛出状态迁移异常。任一写入失败，整个写事务回滚。若提交成功后响应丢失，重发同一请求可能再次合并并提高分数。摘要表没有客户端请求键，不能凭相同的用户、时间和坐标区分重试与两次真实观察。
+
+投票事务把票、事件更新与 `VERDICT` 通知一起提交。撤回只改状态并写 `RESOLVED` 通知。扫描用同一条 SQL 将到期行改为 `EXPIRED`，把返回的编号写入通知表。状态更新没有为每次变化保留完整的事件快照。
+
+`drain_outbox` 默认按编号挑选至多 100 条未处理记录，更新 `processed_at`，退出连接上下文后再逐条打印。若进程在这两步之间退出，标记可能已经提交，日志却没有出现。外部订阅者的接收和确认均不在此事务内。要检验写入结果，应查业务表和通知行，不能只统计消费日志。
+
+**源码核对**　[建表与索引](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/migrations/001_init.sql) · [上报用例](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/src/event_platform/application/report_event.py) · [仓储与消费](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/src/event_platform/infrastructure/pg_repositories.py)

@@ -6,4 +6,4 @@ contributes:
   formats:
     html:
       theme: [litera, theme.scss]
-      include-in-header: [sidebar-toggle.html, sketch-head.html]
+      include-in-header: [sidebar-toggle.html]

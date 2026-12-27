@@ -56,7 +56,7 @@ fi
 
 # ---- 根部署后处理 -----------------------------------------------------------
 python3 - <<'PY'
-import glob, json
+import glob, json, re
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -68,7 +68,7 @@ for path in glob.glob('docs/*.html'):
     orig = s
     # 书首页链接: 侧栏"关于这本书" / 分页 prev / <link rel=prev> / 侧栏书名
     s = s.replace('href="./index.html"', 'href="./book.html"')
-    s = s.replace('<a href="./">事件的上报与消亡</a>', '<a href="./book.html">事件的上报与消亡</a>')
+    s = re.sub(r'<a href="\./">([^<]+)</a>[ \t]*$', r'<a href="./book.html">\1</a>', s, flags=re.M)
     # back-to-landing 注入脚本: 本地预览的 ../landing.html → 根部署的 index.html
     s = s.replace("a.href = '../landing.html';", "a.href = 'index.html';")
     if s != orig:

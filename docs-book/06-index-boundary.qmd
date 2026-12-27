@@ -1,42 +1,95 @@
-# 哪些条件适合写进索引 {#sec-index-boundary}
+# 查询计划与更新冲突 {#sec-index-boundary}
 
-设想一张表里有三十万起事件，只有十万起还在使用。每次查一个路口时，历史记录仍然有审计价值，但绝大多数都可以提前排除。迁移脚本把这个判断写进了部分索引。
+值班人员发现两件事。一张瓦片覆盖的范围很小，数据库却检查了大量行。第二件事与读写顺序有关，两名不同用户都确认了拥堵，详情却只显示一票。前者要核对索引实际作用于哪个表达式，后者要核对写入所依据的版本。即使两次查询都很快，读写之间仍能插入另一个请求。
 
-```sql
-CREATE INDEX idx_event_res9_type_active
-ON evt.event (h3_res9, type_code)
-WHERE status = 'ACTIVE';
-```
+## 活动行与部分索引 {#把查询条件拆成两类}
 
-## 把查询条件拆成两类
+迁移在 `evt.event` 上建了五个部分索引，均以活动状态限制收录范围。下表列出可以利用的条件。实际选择由优化器决定。
 
-状态变化由写操作触发。从活跃改为已撤回时，数据库也可以移除对应的索引项。到期却可能发生在两个请求之间，时钟经过 08:39 时没有任何行被改写。把 `now()` 放到这种索引谓词里，既无法随时钟刷新，也不满足 PostgreSQL 对不可变表达式的要求。
-
-因此实时查询同时要求 `status = 'ACTIVE'` 和 `expire_at > now()`。过期扫描采用相反的不等式，并使用按过期时刻排列的活跃行索引。
-
-| 场景 | 可利用的键 | 还需检查 |
+| 索引键 | 访问方法 | 仍需处理的条件 |
 |---|---|---|
-| 合并上报 | 分辨率 9 格号、类型 | 观察时间与创建顺序 |
-| 路段匹配 | 非空的路段编号 | 是否到期、分数排序 |
-| 走廊查询 | 格号索引、地理列 GiST | 到路线的实际距离 |
-| 待处理通知 | 未处理行的编号 | 批次上限与处理结果 |
+| `h3_res9, type_code` | B-tree | 合并时间窗和建档顺序 |
+| `h3_res8` | B-tree | 走廊的距离与期限 |
+| `road_segment_id` | B-tree，另排除空值 | 期限和分数顺序 |
+| `expire_at` | B-tree | 扫描时更新状态、写通知 |
+| `geom` | GiST，地理点 | 距离复核或其他过滤 |
 
-## 怎样验证查询计划
+一行记录可以在没有任何写入时到期。数据库不会因为时间超过了 `expire_at` 就把它从活动索引中移除。将 `now()` 写进部分索引谓词也不成立，索引定义要求相关函数具有不可变性。迁移只把状态写进谓词，查询时再比较期限，扫描提交后终态行才不再满足谓词。
 
-先在有代表性的数据上执行只读查询，比较计划中的估计行数、实际行数和缓冲区读取量。
+若某一时刻有 $A$ 个活动行，其中 $D$ 个已到期，那么未加空间和类型约束的可见行数为 $A-D$。当 $D$ 较大时，可以先查扫描是否落后。只看全表中终态行的比例，无法解释这部分额外过滤。
+
+## 瓦片表达式与执行计划 {#怎样验证查询计划}
+
+路线的 `ST_DWithin` 直接使用 `geography` 列。瓦片对 `geom::geometry` 做 `&&` 判断，操作数类型、表达式和操作符都变了。原有的地理点 GiST 不能直接充当这个几何表达式的索引。可以在独立实验库用下面的只读查询分离范围筛选成本。
 
 ```sql
-EXPLAIN (ANALYZE, BUFFERS)
-SELECT id FROM evt.event
-WHERE status = 'ACTIVE' AND expire_at > now()
-  AND road_segment_id = ANY(ARRAY['east-17','east-18'])
-ORDER BY score DESC LIMIT 200;
+EXPLAIN (ANALYZE, BUFFERS, TIMING OFF)
+SELECT count(*)
+FROM evt.event AS e
+WHERE e.status = 'ACTIVE'
+  AND e.expire_at > now()
+  AND e.geom::geometry &&
+      ST_Transform(ST_TileEnvelope(13, 4096, 4095), 4326);
 ```
 
-若取回的候选很少，排序仍可能很便宜。若换成大范围瓦片，返回的多边形虽少，参加聚合的点却很多。特别要检查瓦片判定里的 `geom::geometry` 转换。已有 GiST 建在 geography 列上，表达式不同，不能仅凭索引存在就断定这条查询用了它。应看实际计划里的 Index Cond 和 Filter。
+先确认该瓦片确有样本。记录扫描节点、`Index Cond`、`Filter`、实际返回行、过滤行和缓冲块读数。若出现多次循环，应结合 `loops` 看每次平均行数。`ANALYZE` 会实际执行语句。这个缩减查询省去了排序、取其他列和要素构造，不能用它的耗时代表接口延迟。
 
-## 一张覆盖全城的瓦片
+在同一份测试数据的副本中，可比较下面这个候选索引。它没有列入当前迁移。用相同基准时间替换两次查询的 `now()`，更新统计信息后重复测量，最后再换回完整瓦片 SQL，检查返回集合和计划是否仍符合预期。
 
-[旧压测报告第 2.2 节](https://github.com/dontreadthisline/event-platform/blob/main/benchmark/report.md)记录过一张 z8 瓦片的执行计划。当时有 10 万条活跃事件，位图扫描遍历了这批记录，约 3.3 万条命中，再排序、分组。即使最后只画几个区域，也要先读完这些点，才能知道每个区域里有几起拥堵。
+```sql
+CREATE INDEX trial_tile_active ON evt.event
+USING gist ((geom::geometry))
+WHERE status = 'ACTIVE';
+ANALYZE evt.event;
+```
 
-那次单条 SQL 耗时 13.5 毫秒。[下一章](07-benchmark.qmd)中同档位复测的 200 并发请求，中位延迟却有 3,426 毫秒。前者只计一次数据库执行，后者还要等连接、等其他查询让出处理器，并把结果送回客户端。两个数字不能直接相减来估算排队时间。核对今天的实现时，应从 `PgEventRepository.tile_aggregate` 取出实际 SQL，固定 `z/x/y` 和数据快照，重新查看计划。
+## 范围选择率 {#一张覆盖全城的瓦片}
+
+设瓦片包含 $M$ 个可见点。若 $A>D$，定义 $f=M/(A-D)$。当测试数据集中于一座城，低层级瓦片可能让 $f$ 接近 1。即使有匹配的索引，也要读取大量事件并计算父格。若顺序读取代价更低，顺序扫描就是合理计划。缩小范围后还要观察候选数、回表读块和分组数是否一起下降。新增表达式索引还会增加插入开销和状态更新的维护成本。
+
+## 同一行的两次确认
+
+回到投票。初始记录只有一份用户上报，分数为 0.5。甲乙都在 500 米内，都不是首报者。两个请求先后读到同一个旧版本，各自在内存中加一票，再先后完成各自的写事务。
+
+```{=html}
+<figure class="plate">
+<svg viewBox="0 0 460 252" role="img" aria-label="甲乙都在首次写入前读到零票。两个写事务依次把确认数设为一，投票表已有两行。">
+<g fill="#35567f"><text x="78" y="22">请求甲</text><text x="382" y="22">请求乙</text></g>
+<text x="230" y="22">事件行</text>
+<path d="M78 35V211M382 35V211M230 35V211" stroke="#c6b88e" stroke-dasharray="4 4"/>
+<g stroke="#35567f" fill="none"><path d="M230 49H78l8 -5m-8 5 8 5M230 91H382l-8 -5m8 5 -8 5"/></g>
+<text x="150" y="41">读 0 票</text><text x="310" y="82">读 0 票</text>
+<g stroke="#a63a2a" fill="none" stroke-width="2"><path d="M78 141H230l-8 -5m8 5 -8 5M382 189H230l8 -5m-8 5 8 5"/></g>
+<text x="150" y="131">写 1 票</text><text x="310" y="179">写 1 票</text>
+<text x="230" y="236" fill="#a63a2a">明细 2 票　事件 1 票　分数 1.5</text>
+</svg>
+<figcaption><b>图 6.1</b>时间向下。每个写箭头代表一次独立提交，包含插票、更新事件、写通知。按仓储 SQL 推演，未在数据库中制造竞争。</figcaption>
+</figure>
+```
+
+唯一键 `(event_id, uid)` 允许两张不同用户的票。`save_verdict` 用 `WHERE id = …` 定位，以应用传来的绝对值覆盖计数和分数。即使乙的写入等到甲提交，两份参数里的确认数都等于 1。串行读取再写入应得到 2 票和 2.5 分。[下一讲](07-benchmark.qmd)将固定这两种读取顺序，直接比较仓储收到的参数。
+
+还可以用一条查询定位疑似覆盖。只比较经投票接口写入且保留全部明细的事件，导入时预置的计数需另行处理。
+
+```sql
+SELECT e.id, e.confirm_count, count(v.id) AS votes
+FROM evt.event e
+LEFT JOIN evt.event_verdict v
+  ON v.event_id = e.id AND v.verdict = 'CONFIRM'
+GROUP BY e.id
+HAVING e.confirm_count <> count(v.id);
+```
+
+## 三种冲突与处理范围
+
+| 交错顺序 | 当前写条件 | 可能结果 |
+|---|---|---|
+| 两次判重都没找到候选 | 新建只分配主键 | 同一处拥堵建两条事件 |
+| 两次合并都读到零次补报 | 编号相同且仍活动 | 两份合并摘要，计数只加一 |
+| 投票读取后，撤回先提交 | 投票只检查编号并写回状态 | 旧票可能把已撤回行改回活动 |
+
+对已有行，一种改法是在同一事务内锁定并读取事件，重新检查状态和期限，再计算、写明细和通知。另一种是增加版本列，所有更新都带旧版本条件并递增版本。更新零行就回滚本次明细和通知，重读后重新裁决，限制重试次数。仅在原读方法里增加行锁，归还连接后仍然保护不了后续写入。
+
+判重未命中没有现成行可锁。若必须串行决定是否建档，可将判重和插入放入可串行化事务，对序列化失败重试整个事务。还要保留处理请求重发的独立键。按单个格号加唯一约束既挡不住相邻格，又会排斥同格内不同时窗的真实事件。
+
+**源码核对**　[索引定义](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/migrations/001_init.sql) · [读写条件](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/src/event_platform/infrastructure/pg_repositories.py) · [PostgreSQL 表达式索引](https://www.postgresql.org/docs/current/indexes-expressional.html) · [索引定义限制](https://www.postgresql.org/docs/current/sql-createindex.html)

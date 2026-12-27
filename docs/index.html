@@ -1,145 +1,55 @@
-<!DOCTYPE html>
-<html lang="zh">
+<!doctype html>
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>事件的上报与消亡 · event-platform</title>
-<meta name="description" content="两位司机在同一个路口报了拥堵。为什么地图只出现一个标记？半小时后，没人再经过那里，标记又该怎样消失？从一条上报记录看空间判重、投票和过期处理如何配合。">
-<style>
-:root {
-  --ink: #1c2b2d; --dim: #5f7072; --faint: #9aa8a9;
-  --accent: #0e6b5c; --accent-deep: #0a5246; --signal: #c2410c;
-  --panel: #eef4f2; --border: rgba(14,107,92,.18);
-  --paper: #faf9f6;
-  --serif: "Noto Serif SC","Songti SC","STSong",Georgia,serif;
-  --kai: "Kaiti SC","STKaiti",KaiTi,"Xingkai SC",serif;
-  --sans: -apple-system,"PingFang SC","Noto Sans SC",sans-serif;
-  --mono: ui-monospace,"SF Mono",Menlo,monospace;
-}
-* { box-sizing: border-box; margin: 0; padding: 0; }
-html { scroll-behavior: smooth; }
-body { background: var(--paper); color: var(--ink); font-family: var(--sans); line-height: 1.9; }
-.wrap { max-width: 1000px; margin: 0 auto; padding: 0 28px; }
-a { color: var(--accent); text-decoration: none; }
-a:hover { color: var(--accent-deep); }
-
-/* ---------- nav ---------- */
-nav { position: fixed; top: 0; left: 0; right: 0; z-index: 10;
-  background: rgba(250,249,246,.93); backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--border); }
-nav .bar { max-width: 1000px; margin: 0 auto; padding: 12px 28px;
-  display: flex; align-items: baseline; gap: 18px; }
-nav .brand { font-family: var(--kai); font-size: 21px; color: var(--ink); }
-nav .brand b { color: var(--accent); font-weight: 600; }
-nav .links { margin-left: auto; display: flex; gap: 22px; font-size: 13.5px; }
-nav .links a { color: var(--dim); }
-nav .links a:hover { color: var(--accent); }
-
-/* ---------- hero ---------- */
-.screen { min-height: 100vh; display: flex; flex-direction: column;
-  justify-content: center; padding: 96px 0 56px; position: relative; }
-.hero { text-align: center; position: relative; }
-.cellfield { position: absolute; inset: 0; pointer-events: none; opacity: .55; }
-.hero .kicker { font: 500 13.5px var(--mono); color: var(--accent);
-  letter-spacing: 4px; margin-bottom: 26px; }
-.hero h1 { font-family: var(--kai); font-weight: 500; font-size: 64px;
-  line-height: 1.25; letter-spacing: 2px; }
-.hero h1 .fade { color: var(--faint); }
-.hero .sub { margin: 22px auto 0; font-size: 18.5px; color: var(--dim);
-  max-width: 640px; }
-.hero .thesis { margin: 44px auto 0; max-width: 720px;
-  font-family: var(--serif); font-size: 17.5px; line-height: 2.2;
-  border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
-  padding: 26px 14px; text-align: left; }
-.hero .thesis b { color: var(--accent); font-weight: 600; }
-.hero .thesis .mark { color: var(--signal); font-weight: 600; }
-.hero .cta { margin-top: 68px; display: flex; gap: 16px 40px;
-  justify-content: center; align-items: baseline; flex-wrap: wrap; }
-.cta-link { font-family: var(--serif); font-style: italic; font-size: 18px;
-  color: var(--ink); border-bottom: 1px solid var(--ink); padding-bottom: 2px;
-  transition: border-color .2s, color .2s; }
-.cta-link:hover { border-bottom-color: transparent; color: var(--accent-deep); }
-.cta-link .arr { font-style: normal; font-family: var(--mono);
-  font-size: 14px; margin-left: 5px; color: var(--accent); }
-
-/* ---------- 洞见屏：三列 ---------- */
-.insight { padding: 110px 0; }
-.insight h2, .chapters h2 { font-family: var(--serif); font-size: 33px;
-  font-weight: 600; text-align: center; margin-bottom: 14px; }
-.insight .lead, .chapters .lead { text-align: center; color: var(--dim);
-  font-size: 15.5px; margin-bottom: 52px; }
-.trio { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0; }
-.paradigm { padding: 36px 30px; border-top: 1px solid var(--border); }
-.paradigm + .paradigm { border-left: 1px solid var(--border); }
-.paradigm .n { font: 600 12.5px var(--mono); color: var(--signal);
-  letter-spacing: 2px; }
-.paradigm .t { font-family: var(--serif); font-size: 21.5px; font-weight: 600;
-  margin: 8px 0 6px; }
-.paradigm .s { color: var(--dim); font-size: 14px; margin-bottom: 22px; }
-.paradigm .v { display: flex; align-items: center; justify-content: center;
-  min-height: 185px; }
-@media (max-width: 900px) {
-  .trio { grid-template-columns: 1fr; }
-  .paradigm + .paradigm { border-left: none; }
-  .hero h1 { font-size: 44px; }
-}
-
-/* ---------- 章节屏 ---------- */
-.chapters { padding: 110px 0 90px; }
-.route { margin: 0 auto; width: 100%; max-width: 780px; display: block; }
-.chap-list { max-width: 720px; margin: 30px auto 0; }
-.chap { display: flex; align-items: baseline; gap: 20px;
-  padding: 15px 10px; border-bottom: 1px solid var(--border);
-  transition: background .18s, padding-left .18s; }
-.chap:hover { background: var(--panel); padding-left: 22px; }
-.chap .no { font: 600 13px var(--mono); color: var(--signal);
-  letter-spacing: 1.5px; min-width: 54px; }
-.chap .t { font-family: var(--serif); font-size: 19px; font-weight: 600; }
-.chap .d { margin-left: auto; color: var(--faint); font-size: 13px;
-  text-align: right; }
-.chap a { color: inherit; display: flex; gap: 20px; align-items: baseline;
-  width: 100%; }
-
-/* ---------- footer ---------- */
-footer { border-top: 1px solid var(--border); padding: 34px 0 46px; }
-footer .wrap { display: flex; gap: 26px; flex-wrap: wrap; font-size: 13.5px;
-  color: var(--dim); }
-footer .sp { margin-left: auto; font-family: var(--kai); color: var(--faint); }
-
-/* ---------- svg 公共 ---------- */
-.cell { stroke: var(--accent); stroke-width: 1.1; fill: none; }
-.cell.hit { fill: rgba(14,107,92,.10); }
-.node { fill: #fff; stroke: var(--accent); stroke-width: 1.5; }
-.node.hot { fill: var(--signal); stroke: var(--signal); }
-.qdisk { fill: none; stroke: var(--dim); stroke-width: 1.2;
-  stroke-dasharray: 3 3; }
-.coarse { stroke: var(--signal); stroke-width: 1.4; fill: rgba(194,65,12,.05);
-  stroke-dasharray: 5 3; }
-.flow-label { font: 500 12px var(--mono); fill: var(--dim); }
-
-/* 入场动画 */
-.rise { opacity: 0; transform: translateY(18px);
-  transition: opacity .7s ease, transform .7s ease; }
-.on .rise { opacity: 1; transform: none; }
-.on .rise.d1 { transition-delay: .12s; }
-.on .rise.d2 { transition-delay: .24s; }
-@media(max-width:620px){.chap .d,nav .links a:last-child{display:none}.chap{gap:8px}.chap .t{font-size:16px}.hero .cta{margin-top:28px}.hero .thesis{margin-top:20px}.chapters{padding:55px 20px}.screen{padding-top:78px}}
-</style>
+<title>交通事件存储与空间查询 · event-platform 讲义</title>
+<meta name="description" content="从一条拥堵上报出发，分析交通事件的存储、核实、合并、路线召回与并发更新。">
+<link rel="stylesheet" href="resources/lecture.css">
 </head>
-<body>
-<nav><div class="bar"><a class="brand" href="index.html">事件的上报与消亡</a><div class="links"><a href="book.html">设计之书</a><a href="#chapters">目录</a><a href="https://github.com/dontreadthisline/event-platform">源码</a></div></div></nav>
-<section class="screen"><div class="wrap hero"><div class="kicker">TRAFFIC · EVENT · PLATFORM</div>
-<h1>事件的上报与消亡</h1><p class="sub">交通事件从第一条报告到最后一次确认</p>
-<div class="thesis">两位司机在同一个路口报了拥堵。为什么地图只出现一个标记？半小时后，没人再经过那里，标记又该怎样消失？从一条上报记录看空间判重、投票和过期处理如何配合。</div><div class="cta">
-<a class="cta-link" href="book.html">开始阅读 <span class="arr">→</span></a>
-<a class="cta-link" href="04-architecture.html">看系统架构 <span class="arr">→</span></a>
-<a class="cta-link" href="08-api.html">查接口 <span class="arr">→</span></a></div></div></section>
-<section class="chapters wrap" id="chapters"><h2>目录</h2><p class="lead">event-platform · 设计之书</p><div class="chap-list"><a href="04-architecture.html"><div class="chap"><span class="no">第 1 章</span><span class="t">一次上报怎样落库</span><span class="d">事务与后台任务</span></div></a>
-<a href="01-lifecycle.html"><div class="chap"><span class="no">第 2 章</span><span class="t">一条拥堵记录的三十分钟</span><span class="d">状态、票数与有效期</span></div></a>
-<a href="03-h3.html"><div class="chap"><span class="no">第 3 章</span><span class="t">隔着格线的两次上报</span><span class="d">H3 邻域与时间窗</span></div></a>
-<a href="05-funnels.html"><div class="chap"><span class="no">第 4 章</span><span class="t">这条路上，还是这条路旁</span><span class="d">路段匹配与走廊</span></div></a>
-<a href="02-tiles.html"><div class="chap"><span class="no">第 5 章</span><span class="t">把上千个点放进一张瓦片</span><span class="d">分层聚合</span></div></a>
-<a href="06-index-boundary.html"><div class="chap"><span class="no">第 6 章</span><span class="t">哪些条件适合写进索引</span><span class="d">PostgreSQL 部分索引</span></div></a>
-<a href="07-benchmark.html"><div class="chap"><span class="no">第 7 章</span><span class="t">为什么缩小地图反而更慢</span><span class="d">瓦片负载实验</span></div></a>
-<a href="08-api.html"><div class="chap"><span class="no">第 8 章</span><span class="t">上报、确认与查找</span><span class="d">接口与示例</span></div></a>
-</div></section><footer><div class="wrap"><a href="https://dontreadthisline.github.io/map/">返回地图</a><a href="https://github.com/dontreadthisline/event-platform">GitHub</a><span class="sp">事件的上报与消亡</span></div></footer></body></html>
+<body class="cover">
+<header><nav><strong><span class="seal">讲义</span>event-platform</strong>
+<a href="#chapters">大纲</a><a href="book.html">导读</a><a href="https://dontreadthisline.github.io/map/">地图集</a></nav></header>
+<main>
+<section class="hero">
+<small>TRAFFIC EVENTS · 八讲</small>
+<h1>交通事件存储与空间查询</h1>
+<p class="sub">事件时态、地理索引与并发控制</p>
+<svg viewBox="0 0 460 230" role="img" aria-label="两次报告分布在相邻格内，一条路线经过首报点。底部时间轴标出观察、合并和新期限。">
+<defs>
+<path id="cell" d="M0 -36 31 -18 31 18 0 36 -31 18 -31 -18Z"/>
+<g id="pair"><use href="#cell"/><use x="62" href="#cell"/></g>
+</defs>
+<g fill="none" stroke="#c9bd9c" stroke-width="1.1">
+<use href="#pair" x="155" y="89"/><use href="#pair" x="279" y="89"/>
+<use href="#pair" x="186" y="35"/><use href="#cell" x="310" y="35"/>
+<use href="#pair" x="124" y="143"/><use href="#pair" x="248" y="143"/>
+<use href="#cell" x="217" y="89" fill="#d7e4da" stroke="#2f6b52"/>
+<use href="#cell" x="279" y="89" fill="#f0e3c4" stroke="#a2721b"/>
+</g>
+<path d="M24 122H130L199 80H326L375 43H435" fill="none" stroke="#35567f" stroke-width="3"/>
+<path d="M55 28L155 89V161M288 22V96L377 140H443" fill="none" stroke="#b7ab8a" stroke-width="2"/>
+<path d="M215 80L274 99" stroke="#a63a2a" stroke-dasharray="4 3"/>
+<g fill="#a63a2a" stroke="#f7f2e6" stroke-width="2"><circle cx="215" cy="80" r="7"/><circle cx="274" cy="99" r="7"/></g>
+<text x="207" y="50">首报</text><text x="301" y="132">补报</text><text x="55" y="110" fill="#35567f">路段 S</text>
+<path d="M30 188H430" stroke="#b7ab8a"/><path d="M42 188H418" stroke="#2f6b52" stroke-width="2"/>
+<path d="M42 182v12M114 182v12M418 182v12" stroke="#a63a2a" stroke-width="2"/>
+<text x="42" y="216">12:00</text><text x="114" y="216">12:08</text><text x="390" y="216">12:42 到期</text>
+<circle cx="150" cy="188" r="4" fill="#2f6b52"/><text x="202" y="176">12:12 确认</text>
+</svg>
+<p>两名司机在相邻路段上报拥堵。系统合并了两次上报，第二条路段的导航却查不到这条记录。要解释这个结果，先查合并时保留的路段编号，再查导航请求提供的路线几何。</p>
+<a href="book.html">开始阅读 →</a>
+</section>
+<section id="chapters"><h2>全书大纲</h2>
+<a class="row" href="book.html"><b>序</b><strong>导读与实验约定</strong><span>同一条拥堵记录在详情、路线与瓦片中的可见性。</span></a>
+<a class="row" href="04-architecture.html"><b>一</b><strong>事件存储与事务边界</strong><span>一次上报写入哪些表，哪些判断发生在事务之外？</span></a>
+<a class="row" href="01-lifecycle.html"><b>二</b><strong>事件时态与投票规则</strong><span>区分观察、建档、续期和到期四个时刻。</span></a>
+<a class="row" href="03-h3.html"><b>三</b><strong>空间编码与上报合并</strong><span>用相邻格与时间窗判断两次观察能否合并。</span></a>
+<a class="row" href="05-funnels.html"><b>四</b><strong>路线召回与距离判别</strong><span>从路段编号和路线几何分别查找沿途事件。</span></a>
+<a class="row" href="02-tiles.html"><b>五</b><strong>瓦片范围与分层聚合</strong><span>按瓦片筛点，再按 H3 父格统计事件类型。</span></a>
+<a class="row" href="06-index-boundary.html"><b>六</b><strong>查询计划与更新冲突</strong><span>从索引谓词到并发写入，核对两类数据库保证。</span></a>
+<a class="row" href="07-benchmark.html"><b>七</b><strong>边界实验与延迟分析</strong><span>复现候选漏选，区分本次实验与存档压测。</span></a>
+<a class="row" href="08-api.html"><b>八</b><strong>接口契约与回归验证</strong><span>按事件编号核对响应、重试行为和终态。</span></a>
+</section>
+<footer><a href="https://github.com/dontreadthisline/event-platform">源码与测试 ↗</a><a href="openapi.json">OpenAPI 契约</a><a href="https://dontreadthisline.github.io/map/">返回地图集</a></footer>
+</main></body></html>

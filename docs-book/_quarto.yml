@@ -3,12 +3,12 @@ project:
   output-dir: book
   resources: [resources, landing.html]
 
-lang: zh
+lang: zh-CN
 
 book:
-  title: "事件的上报与消亡"
-  subtitle: "交通事件从第一条报告到最后一次确认"
-  description: "两位司机在同一个路口报了拥堵。为什么地图只出现一个标记？半小时后，没人再经过那里，标记又该怎样消失？从一条上报记录看空间判重、投票和过期处理如何配合。"
+  title: "交通事件存储与空间查询"
+  subtitle: "event-platform · 事件时态、地理索引与并发控制"
+  description: "以拥堵上报为例，分析 PostgreSQL 事务、H3 候选集、PostGIS 距离判别与地图瓦片的可见性。"
   page-navigation: true
   chapters:
     - index.qmd
@@ -23,6 +23,7 @@ book:
 
 format:
   indigo-atlas-html:
+    toc-title: "本章目录"
     code-copy: true
     include-in-header: [back-to-landing.html, theme-override.html]
     html-math-method:

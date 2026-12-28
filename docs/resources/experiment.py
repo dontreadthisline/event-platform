@@ -66,6 +66,29 @@ async def spatial():
     assert order == [(1, True, 0.0), (2, False, 110.6)]
 
 
+def construction():
+    """同一次补报之后，比较确认票对三次否认的影响。"""
+    ttl = timedelta(days=7)
+    start = T0 + timedelta(minutes=2)
+    event = make_event(type_code="CONSTRUCTION", created_at=start,
+                       expire_at=T0 + ttl, road_segment_id="S")
+    event.merge_report(EventSource.USER, ttl, T0 + timedelta(minutes=8))
+    assert event.expire_at == start + ttl
+    assert (event.report_count, event.confirm_count, event.score) == (1, 0, 1)
+    confirmed = replace(event)
+    confirmed.apply_verdict(VerdictKind.CONFIRM, 1, ttl, T0 + timedelta(minutes=12))
+    assert confirmed.expire_at == start + ttl
+    for i in range(3):
+        when = T0 + timedelta(days=1, minutes=i)
+        for row in (event, confirmed):
+            row.apply_verdict(VerdictKind.DENY, 1, ttl, when)
+    assert (event.status.value, event.score) == ("REJECTED", -2)
+    assert (confirmed.status.value, confirmed.score) == ("ACTIVE", -1)
+    confirmed.withdraw()
+    assert confirmed.status.value == "RESOLVED"
+    print("construction", event.status.value, confirmed.status.value)
+
+
 def temporal():
     ttl = timedelta(minutes=30)
     event = make_event(type_code="JAM", created_at=T0 + timedelta(minutes=2),
@@ -130,6 +153,7 @@ def historical():
 
 
 if __name__ == "__main__":
+    construction()
     temporal()
     asyncio.run(spatial())
     asyncio.run(writes())

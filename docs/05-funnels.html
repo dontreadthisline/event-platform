@@ -2,29 +2,23 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN" xml:lang="zh-CN"><head>
 
 <meta charset="utf-8">
-<meta name="generator" content="quarto-1.11.10">
+<meta name="generator" content="quarto-1.8.27">
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="以拥堵上报为例，分析 PostgreSQL 事务、H3 候选集、PostGIS 距离判别与地图瓦片的可见性。">
+<meta name="description" content="以施工和拥堵为例，分析 PostgreSQL 事务、H3 候选集、PostGIS 距离判别与地图瓦片的可见性。">
 
-<title>4&nbsp; 路线召回与距离判别 – 交通事件存储与空间查询</title>
+<title>4&nbsp; 在辅路上找回主路的施工 – 交通事件存储与空间查询</title>
 <style>
-/* Default styles provided by pandoc.
-** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
-*/
+code{white-space: pre-wrap;}
 span.smallcaps{font-variant: small-caps;}
-div.columns{display: flex; gap: 1.5em;}
-div.column{flex: auto;}
-@media screen {
-div.columns{gap: min(4vw, 1.5em);}
-div.column{overflow-x: auto;}
-}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
 div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
 ul.task-list{list-style: none;}
 ul.task-list li input[type="checkbox"] {
   width: 0.8em;
-  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */
   vertical-align: middle;
 }
 </style>
@@ -41,15 +35,15 @@ ul.task-list li input[type="checkbox"] {
 <link href="./03-h3.html" rel="prev">
 <script src="site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
-<script src="site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="site_libs/quarto-html/axe/axe-check.js" type="module"></script>
 <script src="site_libs/quarto-html/popper.min.js"></script>
 <script src="site_libs/quarto-html/tippy.umd.min.js"></script>
 <script src="site_libs/quarto-html/anchor.min.js"></script>
 <link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
-<link href="site_libs/quarto-html/quarto-syntax-highlighting-c93025ad43199b37c97217bfed81a3d5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-ed96de9b727972fe78a7b5d16c58bf87.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-f91671ebb9369859f7983e98d0131cd7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-4d0f0a6d59bb1ab73db209c92c935db4.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "sidebar",
   "copy-button": false,
@@ -207,7 +201,7 @@ document.addEventListener('DOMContentLoaded', function () {
 <link rel="stylesheet" href="resources/lecture.css">
 <script defer="" src="resources/lecture.js"></script>
 
-  <script>window.backupDefine = window.define; window.define = undefined;</script><script src="resources/libs/katex/katex.min.js"></script>
+  <script defer="" src="resources/libs/katex/katex.min.js"></script>
   <script>document.addEventListener("DOMContentLoaded", function () {
  var mathElements = document.getElementsByClassName("math");
  var macros = [];
@@ -222,7 +216,7 @@ document.addEventListener('DOMContentLoaded', function () {
    });
 }}});
   </script>
-  <script>window.define = window.backupDefine; window.backupDefine = undefined;</script><link rel="stylesheet" href="resources/libs/katex/katex.min.css">
+  <link rel="stylesheet" href="resources/libs/katex/katex.min.css">
 
 <script type="text/javascript">
 const typesetMath = (el) => {
@@ -253,17 +247,17 @@ window.Quarto = {
 
 </head>
 
-<body class="nav-sidebar floating quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">跳至主要内容</a>
+<body class="nav-sidebar floating quarto-light">
 
 <div id="quarto-search-results"></div>
   <header id="quarto-header" class="headroom fixed-top">
-  <nav class="quarto-secondary-nav" aria-label="工具栏">
+  <nav class="quarto-secondary-nav">
     <div class="container-fluid d-flex">
       <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="展开或折叠侧边栏导航" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="路径"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./05-funnels.html"><span class="chapter-number">4</span>&nbsp; <span class="chapter-title">路线召回与距离判别</span></a></li></ol></nav>
-        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./05-funnels.html"><span class="chapter-number">4</span>&nbsp; <span class="chapter-title">在辅路上找回主路的施工</span></a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="展开或折叠侧边栏导航" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         </a>
       <button type="button" class="btn quarto-search-button" aria-label="搜索" onclick="window.quartoOpenSearch();">
         <i class="bi bi-search"></i>
@@ -274,7 +268,7 @@ window.Quarto = {
 <!-- content -->
 <div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
 <!-- sidebar -->
-  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="网站">
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
     <div class="pt-lg-2 mt-2 text-left sidebar-header">
     <div class="sidebar-title mb-0 py-0">
       <a href="./book.html">交通事件存储与空间查询</a>
@@ -285,60 +279,60 @@ window.Quarto = {
         <div id="quarto-search" class="" title="搜索"></div>
         </div>
         </div>
-    <div class="sidebar-menu-container"> 
+    <div class="sidebar-menu-container">
     <ul class="list-unstyled mt-1">
         <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
+  <div class="sidebar-item-container">
   <a href="./book.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">导读与实验约定</span></a>
+ <span class="menu-text">两份上报，一处施工</span></a>
   </div>
 </li>
         <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
+  <div class="sidebar-item-container">
   <a href="./04-architecture.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text"><span class="chapter-number">1</span>&nbsp; <span class="chapter-title">事件存储与事务边界</span></span></a>
+ <span class="menu-text"><span class="chapter-number">1</span>&nbsp; <span class="chapter-title">一次上报写进了哪些表</span></span></a>
   </div>
 </li>
         <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
+  <div class="sidebar-item-container">
   <a href="./01-lifecycle.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text"><span class="chapter-number">2</span>&nbsp; <span class="chapter-title">事件时态与投票规则</span></span></a>
+ <span class="menu-text"><span class="chapter-number">2</span>&nbsp; <span class="chapter-title">施工标记什么时候撤下</span></span></a>
   </div>
 </li>
         <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
+  <div class="sidebar-item-container">
   <a href="./03-h3.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text"><span class="chapter-number">3</span>&nbsp; <span class="chapter-title">空间编码与上报合并</span></span></a>
+ <span class="menu-text"><span class="chapter-number">3</span>&nbsp; <span class="chapter-title">两条路上的报告怎样合并</span></span></a>
   </div>
 </li>
         <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
+  <div class="sidebar-item-container">
   <a href="./05-funnels.html" class="sidebar-item-text sidebar-link active">
- <span class="menu-text"><span class="chapter-number">4</span>&nbsp; <span class="chapter-title">路线召回与距离判别</span></span></a>
+ <span class="menu-text"><span class="chapter-number">4</span>&nbsp; <span class="chapter-title">在辅路上找回主路的施工</span></span></a>
   </div>
 </li>
         <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
+  <div class="sidebar-item-container">
   <a href="./02-tiles.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text"><span class="chapter-number">5</span>&nbsp; <span class="chapter-title">瓦片范围与分层聚合</span></span></a>
+ <span class="menu-text"><span class="chapter-number">5</span>&nbsp; <span class="chapter-title">放大地图后怎样核对数量</span></span></a>
   </div>
 </li>
         <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
+  <div class="sidebar-item-container">
   <a href="./06-index-boundary.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text"><span class="chapter-number">6</span>&nbsp; <span class="chapter-title">查询计划与更新冲突</span></span></a>
+ <span class="menu-text"><span class="chapter-number">6</span>&nbsp; <span class="chapter-title">两次确认为什么只多了一票</span></span></a>
   </div>
 </li>
         <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
+  <div class="sidebar-item-container">
   <a href="./07-benchmark.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text"><span class="chapter-number">7</span>&nbsp; <span class="chapter-title">边界实验与延迟分析</span></span></a>
+ <span class="menu-text"><span class="chapter-number">7</span>&nbsp; <span class="chapter-title">怎样复现一次漏选</span></span></a>
   </div>
 </li>
         <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
+  <div class="sidebar-item-container">
   <a href="./08-api.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text"><span class="chapter-number">8</span>&nbsp; <span class="chapter-title">接口契约与回归验证</span></span></a>
+ <span class="menu-text"><span class="chapter-number">8</span>&nbsp; <span class="chapter-title">用一个编号验完上报、确认和撤回</span></span></a>
   </div>
 </li>
     </ul>
@@ -347,47 +341,48 @@ window.Quarto = {
 <div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
 <!-- margin-sidebar -->
     <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
-        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+        <nav id="TOC" role="doc-toc" class="toc-active">
     <h2 id="toc-title">本章目录</h2>
-   
+
   <ul>
-  <li><a href="#先按路段编号匹配" id="toc-先按路段编号匹配" class="nav-link active" data-scroll-target="#先按路段编号匹配"><span class="header-section-number">4.1</span> 路段集合与直连结果</a></li>
-  <li><a href="#再检查路线周围" id="toc-再检查路线周围" class="nav-link" data-scroll-target="#再检查路线周围"><span class="header-section-number">4.2</span> 折线离散化与双层候选</a></li>
-  <li><a href="#距离过滤的充分条件" id="toc-距离过滤的充分条件" class="nav-link" data-scroll-target="#距离过滤的充分条件"><span class="header-section-number">4.3</span> 距离过滤的充分条件</a></li>
-  <li><a href="#将两份结果放在一起" id="toc-将两份结果放在一起" class="nav-link" data-scroll-target="#将两份结果放在一起"><span class="header-section-number">4.4</span> 截断、去重与排序</a></li>
+  <li><a href="#先按路段编号匹配" id="toc-先按路段编号匹配" class="nav-link active" data-scroll-target="#先按路段编号匹配"><span class="header-section-number">4.1</span> 路段编号决定直连身份</a></li>
+  <li><a href="#再检查路线周围" id="toc-再检查路线周围" class="nav-link" data-scroll-target="#再检查路线周围"><span class="header-section-number">4.2</span> 沿折线取样，再用原线量距离</a></li>
+  <li><a href="#距离过滤的充分条件" id="toc-距离过滤的充分条件" class="nav-link" data-scroll-target="#距离过滤的充分条件"><span class="header-section-number">4.3</span> 加宽走廊仍然漏点的原因</a></li>
+  <li><a href="#将两份结果放在一起" id="toc-将两份结果放在一起" class="nav-link" data-scroll-target="#将两份结果放在一起"><span class="header-section-number">4.4</span> 合并两路结果时先丢了谁</a></li>
   </ul>
 </nav>
     </div>
 <!-- main -->
-<main class="content" id="quarto-document-content" tabindex="-1">
+<main class="content" id="quarto-document-content">
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title"><span id="sec-funnels" class="quarto-section-identifier"><span class="chapter-number">4</span>&nbsp; <span class="chapter-title">路线召回与距离判别</span></span></h1>
+<h1 class="title"><span id="sec-funnels" class="quarto-section-identifier"><span class="chapter-number">4</span>&nbsp; <span class="chapter-title">在辅路上找回主路的施工</span></span></h1>
 </div>
 
 
 
 <div class="quarto-title-meta">
 
-    
-  
-    
+
+
+
   </div>
-  
+
 
 
 </header>
 
 
-<p>导航已经知道车辆将经过路段 T，也有对应折线。要找挂在 T 上的事件，只需提交路段编号。若还要发现与 T 相距百米的主路拥堵，就要一并提供折线和正的走廊半径。两次查询得到的距离含义不同，结果的上限也分别计算。</p>
+<p>先只提交 <code>segment_ids=["T"]</code>，再加一条经过甲所在位置的折线和 200 米走廊。第一份响应为空。第二份里 E 的距离可以恰好为零，<code>on_route</code> 却仍为假。这两个字段各在回答什么问题？</p>
 <section id="先按路段编号匹配" class="level2" data-number="4.1">
-<h2 data-number="4.1" class="anchored" data-anchor-id="先按路段编号匹配"><span class="header-section-number">4.1</span> 路段集合与直连结果</h2>
+<h2 data-number="4.1" class="anchored" data-anchor-id="先按路段编号匹配"><span class="header-section-number">4.1</span> 路段编号决定直连身份</h2>
 <p>设 <span class="math inline">V</span> 为状态和期限都满足要求的事件集合，<span class="math inline">S</span> 为请求中的非空路段编号集合。直连分支在 <span class="math inline">V</span> 中选取 <code>road_segment_id</code> 属于 <span class="math inline">S</span> 的行，按分数降序取至多 200 条。SQL 用文本列与 <code>ANY</code> 匹配，不比较行驶方向，不检查路段在序列中的先后，也不读取折线。</p>
 <p>此分支写入 <code>on_route=true</code> 和 <code>distance_m=0</code>。零是直连标记，不能用来评估地图匹配误差。导读中事件的挂接路段为 S，单查 T 就会落空。若提交 S，即使附带的折线远在另一座城市，仍可能直连命中。</p>
 </section>
 <section id="再检查路线周围" class="level2" data-number="4.2">
-<h2 data-number="4.2" class="anchored" data-anchor-id="再检查路线周围"><span class="header-section-number">4.2</span> 折线离散化与双层候选</h2>
+<h2 data-number="4.2" class="anchored" data-anchor-id="再检查路线周围"><span class="header-section-number">4.2</span> 沿折线取样，再用原线量距离</h2>
+<p>在测试中用从 (0, 0) 到 (0.01, 0) 的线穿过 A。这样把点到线的距离固定为零，可以先排除距离计算的误差。随后把点北移，再单独检查格号和距离。</p>
 <p>当 <code>corridor_m</code> 大于零且折线至少有两个点时，用例另外执行几何查询。记第 <span class="math inline">i</span> 段的球面长度为 <span class="math inline">\ell_i</span> 米。应用按下式分段，保留首点，各段再追加 <span class="math inline">n_i</span> 个点，含该段终点。</p>
 <p><span class="math display">
 n_i=\begin{cases}
@@ -396,12 +391,21 @@ n_i=\begin{cases}
 \end{cases}
 </span></p>
 <p>例如恰好 500 米时分三段。经度、纬度分别做线性插值。相邻端点从 179.9° 跨到 −179.9° 时，直接插值会穿过接近零度的经线，偏离短弧。在高纬或长距离场景也要检查插值和数据库地理线之间的差异。</p>
-<pre class="text"><code>samples ← 在原折线上逐段插值
-对 r ∈ {9, 8}：
-    C[r] ← 所有采样点在 r 层的一环并集
-L ← 用原始顶点构造 LINESTRING
-候选 ← V 中满足 H9 ∈ C[9] 或 H8 ∈ C[8] 的事件
-周边 ← 候选中距 L 不超过 R 米的事件，按距离取前 200 条</code></pre>
+<div id="alg-corridor" class="theorem algorithm">
+<p><span class="theorem-title"><strong>Algorithm 4.1 (沿折线查找周边事件)</strong></span> 输入　折线 <span class="math inline">L</span>、走廊半径 <span class="math inline">R&gt;0</span>、当前可见事件集合 <span class="math inline">V</span>。<br>
+输出　最多 200 个候选及其距离。这里按集合解释查询，数据库可自行安排谓词的计算顺序。</p>
+<p><span class="math display">
+\begin{array}{rll}
+1 &amp; P \leftarrow \mathrm{discretize}(L) &amp; \textcolor{#8a8f98}{//\; \text{沿原线插值}} \\
+2 &amp; \mathbf{for}\; r\in\{9,8\}\;\mathbf{do} &amp; \\
+3 &amp; \quad C_r \leftarrow \bigcup_{p\in P}D_1(H_r(p)) &amp; \textcolor{#8a8f98}{//\; \text{每层各取一环}} \\
+4 &amp; M \leftarrow \{e\in V:H_9(e)\in C_9\vee H_8(e)\in C_8\} &amp; \\
+5 &amp; B \leftarrow \{(e,d(e,L)): e\in M,\ d(e,L)\le R\} &amp; \textcolor{#8a8f98}{//\; \text{对原线量距}} \\
+6 &amp; \mathbf{return}\; \mathrm{Nearest}_{200}(B) &amp;
+\end{array}
+</span></p>
+</div>
+<p>第 3 行只用到了采样点和分辨率。把 <span class="math inline">R</span> 加倍，第 3 行一个新格子也不会选进来。</p>
 <figure class="plate figure">
 <svg viewbox="0 0 460 440" role="img" aria-label="原始赤道折线有六个采样点。两个候选区域均覆盖 P 和 Q，均未覆盖相距约两千二百米的 U。">
 <g transform="translate(40 0)">
@@ -456,19 +460,19 @@ L ← 用原始顶点构造 LINESTRING
 <p>图中折线长约 1 111.951 米，分五段。两层都选中 P 和 Q，仍需用 <code>ST_DWithin</code> 判断原始折线与事件点的 <code>geography</code> 距离。以每度纬差约 111 千米估算，P 约 111 米，Q 约 333 米。若 <span class="math inline">R=200</span> 米，预期只保留 P。返回距离由 <code>ST_Distance</code> 计算，应用再舍入至 0.1 米。估算值不能用于判定恰好落在边界的记录。</p>
 </section>
 <section id="距离过滤的充分条件" class="level2" data-number="4.3">
-<h2 data-number="4.3" class="anchored" data-anchor-id="距离过滤的充分条件"><span class="header-section-number">4.3</span> 距离过滤的充分条件</h2>
+<h2 data-number="4.3" class="anchored" data-anchor-id="距离过滤的充分条件"><span class="header-section-number">4.3</span> 加宽走廊仍然漏点的原因</h2>
 <p>令 <span class="math inline">B_R</span> 为到折线距离不超过 <span class="math inline">R</span> 的区域，<span class="math inline">G</span> 为两个候选格集各自覆盖区域的并集。忽略截断和并发变化，几何查询实际取得位置属于 <span class="math inline">B_R\cap G</span> 的活动事件。对任意点集保证完整召回，需要 <span class="math inline">B_R\subseteq G</span>。</p>
 <p>把半径放宽到 3 000 米，图中的 U 与路线相距约 2.2 千米，却在两层候选之外。扩大半径只改变距离谓词，一环和采样点都没有变化。即使数据库先执行距离计算，最终也要满足格号条件。若 U 没有直连命中，响应会缺少它。可以用<a href="./07-benchmark.html">第七讲</a>的无格号查询作对照，度量扩大邻域或取消预筛的成本。</p>
 </section>
 <section id="将两份结果放在一起" class="level2" data-number="4.4">
-<h2 data-number="4.4" class="anchored" data-anchor-id="将两份结果放在一起"><span class="header-section-number">4.4</span> 截断、去重与排序</h2>
+<h2 data-number="4.4" class="anchored" data-anchor-id="将两份结果放在一起"><span class="header-section-number">4.4</span> 合并两路结果时先丢了谁</h2>
 <p>用例保留直连结果，跳过周边结果中已直连的事件编号。两路各自先截断，最多返回 400 项。若周边前 200 项都已直连，第 201 项不会补位。两条 SQL 也没有共享一次读快照，期间到期或新建会影响结果。</p>
 <p>最后按以下键升序排列，布尔值取假为 0、真为 1，<span class="math inline">d'</span> 是舍入后的距离。</p>
 <p><span class="math display">
 (\mathbf{1}_{\mathrm{near}},\ \mathbf{1}_{s&lt;1},\ -s,\ d')
 </span></p>
 <p>分数 0.5 的直连项排在分数 2.5 的周边项之前。同属周边时，分数高的远点可能排在近点前。设采样点数为 <span class="math inline">N=1+\sum_i n_i</span>，返回项数为 <span class="math inline">K</span>。一环大小有界，哈希集合操作按均摊常数计，应用侧时间为 <span class="math inline">O(N+K\log K)</span>，空间为 <span class="math inline">O(N+K)</span>。此估计未含数据库读取、精确距离和两次截断排序。</p>
-<p><strong>源码核对</strong>　<a href="https://github.com/dontreadthisline/event-platform/blob/3dbbc38/src/event_platform/application/query_events.py">插值、合并和排序</a> · <a href="https://github.com/dontreadthisline/event-platform/blob/3dbbc38/src/event_platform/infrastructure/pg_repositories.py">两路 SQL</a></p>
+<p><strong>源码核对</strong>　<a href="https://github.com/dontreadthisline/event-platform/blob/85cf744/src/event_platform/application/query_events.py">插值、合并和排序</a> · <a href="https://github.com/dontreadthisline/event-platform/blob/85cf744/src/event_platform/infrastructure/pg_repositories.py">两路 SQL</a></p>
 
 
 </section>
@@ -485,7 +489,7 @@ L ← 用原始顶点构造 LINESTRING
     anchorJS.add('.anchored');
     const isCodeAnnotation = (el) => {
       for (const clz of el.classList) {
-        if (clz.startsWith('code-annotation-')) {                     
+        if (clz.startsWith('code-annotation-')) {
           return true;
         }
       }
@@ -505,11 +509,11 @@ L ← 用原始顶点构造 LINESTRING
         button.setAttribute("data-bs-toggle", "tooltip");
         button.setAttribute("data-bs-placement", "left");
         button.setAttribute("data-bs-title", "已复制");
-        tooltip = new bootstrap.Tooltip(button, 
-          { trigger: "manual", 
+        tooltip = new bootstrap.Tooltip(button,
+          { trigger: "manual",
             customClass: "code-copy-button-tooltip",
             offset: [0, -8]});
-        tooltip.show();    
+        tooltip.show();
       }
       setTimeout(function() {
         if (tooltip) {
@@ -552,8 +556,7 @@ L ← 用原始顶点构造 LINESTRING
           return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
       }
       // Inspect non-navigation links and adorn them if external
-      window.quartoDecorateExternalLinks = function (root) {
-     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
       for (var i=0; i<links.length; i++) {
         const link = links[i];
         if (!isInternal(link.href)) {
@@ -562,69 +565,8 @@ L ← 用原始顶点构造 LINESTRING
           if (link.dataset.originalHref !== undefined) {
             link.href = link.dataset.originalHref;
           }
-          if (!link.classList.contains('no-external-icon')) {
-          }
         }
       }
-      };
-      window.quartoDecorateExternalLinks(window.document);
-    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
-    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
-    const hideOnEscAndFocusOut = {
-      name: 'hideOnEscAndFocusOut',
-      defaultValue: true,
-      fn(instance) {
-        const dismiss = () => {
-          // A show scheduled by the trigger delay would otherwise reopen it
-          instance.clearDelayTimeouts();
-          instance.hide();
-        };
-        const onKeyDown = (event) => {
-          if (event.key !== 'Escape') {
-            return;
-          }
-          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
-          // except an open reveal.js slide menu, which Esc should close too.
-          // The menu handles keys only when its keyboard option is on.
-          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
-            window.Reveal.getConfig().menu?.keyboard !== false;
-          if (!menuHandlesEsc) {
-            event.stopPropagation();
-          }
-          if (instance.popper.contains(window.document.activeElement)) {
-            // Disabled while refocusing so the focus trigger does not reopen it
-            instance.disable();
-            instance.reference.focus();
-            instance.enable();
-          }
-          dismiss();
-        };
-        const onFocusOut = (event) => {
-          const target = event.relatedTarget;
-          if (target && !instance.reference.contains(target) &&
-              !instance.popper.contains(target)) {
-            dismiss();
-          }
-        };
-        // On the trigger too: a click trigger (code-annotations: select) has no
-        // blur handling. Attached for the instance's lifetime so leaving the
-        // trigger also cancels a show still pending on the trigger delay.
-        instance.reference.addEventListener('focusout', onFocusOut);
-        return {
-          onShow() {
-            window.document.addEventListener('keydown', onKeyDown, true);
-            instance.popper.addEventListener('focusout', onFocusOut);
-          },
-          onHide() {
-            window.document.removeEventListener('keydown', onKeyDown, true);
-            instance.popper.removeEventListener('focusout', onFocusOut);
-          },
-          onDestroy() {
-            instance.reference.removeEventListener('focusout', onFocusOut);
-          },
-        };
-      },
-    };
     function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
       const config = {
         allowHTML: true,
@@ -638,7 +580,6 @@ L ← 用原始顶点构造 LINESTRING
         interactiveBorder: 10,
         theme: 'quarto',
         placement: 'bottom-start',
-        plugins: [hideOnEscAndFocusOut],
       };
       if (contentFn) {
         config.content = contentFn;
@@ -649,7 +590,7 @@ L ← 用原始顶点构造 LINESTRING
       if (onUntriggerFn) {
         config.onUntrigger = onUntriggerFn;
       }
-      window.tippy(el, config); 
+      window.tippy(el, config);
     }
     const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
     for (var i=0; i<noterefs.length; i++) {
@@ -724,7 +665,7 @@ L ← 用原始顶点构造 LINESTRING
       tippyHover(xref, undefined, function(instance) {
         instance.disable();
         let url = xref.getAttribute('href');
-        let hash = undefined; 
+        let hash = undefined;
         if (url.startsWith('#')) {
           hash = url;
         } else {
@@ -752,7 +693,7 @@ L ← 用原始顶点构造 LINESTRING
               if (note !== null) {
                 const html = processXRef(id, note);
                 instance.setContent(html);
-              } 
+              }
             }).finally(() => {
               instance.enable();
               instance.show();
@@ -776,7 +717,7 @@ L ← 用原始顶点构造 LINESTRING
               }
               const html = processXRef(null, note);
               instance.setContent(html);
-            } 
+            }
           }).finally(() => {
             instance.enable();
             instance.show();
@@ -801,54 +742,44 @@ L ← 用原始顶点构造 LINESTRING
           const lineIds = lines.map((line) => {
             return targetCell + "-" + line;
           })
-          // Each band is positioned against its own containing block, which is
-          // not the offsetParent of the lines, so place it from client rects.
-          const placeBand = (band, firstEl, lastEl, codeBlock) => {
-            const container = band.offsetParent;
-            if (container === null) {
-              return;
-            }
-            const containerRect = container.getBoundingClientRect();
-            // Reveal.js scales slides with a transform, so convert client
-            // pixels back to the CSS pixels of the container.
-            const scale = containerRect.height / container.offsetHeight || 1;
-            const firstRect = firstEl.getBoundingClientRect();
-            const lastRect = lastEl.getBoundingClientRect();
-            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
-            const height = (lastRect.bottom - firstRect.top) / scale;
-            band.style.top = top - 2 + "px";
-            band.style.height = height + 4 + "px";
-            if (codeBlock) {
-              // Without the copy button wrapper, the containing block is wider
-              // than the code block, so span the code block explicitly.
-              const blockRect = codeBlock.getBoundingClientRect();
-              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
-              band.style.width = blockRect.width / scale + "px";
-            }
-          };
+          let top = null;
+          let height = null;
+          let parent = null;
           if (lineIds.length > 0) {
-            const el = window.document.getElementById(lineIds[0]);
-            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
-            const parent = el.parentElement.parentElement;
-            // cook up a div (if necessary) and position it
-            let div = window.document.getElementById("code-annotation-line-highlight");
-            if (div === null) {
-              div = window.document.createElement("div");
-              div.setAttribute("id", "code-annotation-line-highlight");
-              div.style.position = 'absolute';
-              parent.appendChild(div);
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
             }
-            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
-            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
-            if (gutterDiv === null) {
-              gutterDiv = window.document.createElement("div");
-              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
-              gutterDiv.style.position = 'absolute';
-              const codeCell = window.document.getElementById(targetCell);
-              const gutter = codeCell.querySelector('.code-annotation-gutter');
-              gutter.appendChild(gutterDiv);
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
             }
-            placeBand(gutterDiv, el, lastEl);
             selectedAnnoteEl = annoteEl;
           }
         };
@@ -947,18 +878,15 @@ L ← 用原始顶点构造 LINESTRING
     }
   });
   </script>
-  <script type="application/javascript">
-  window.quartoScrollableRegionsLabels = {"code":"可滚动的代码","output":"可滚动的输出"};
-  </script>
-<nav class="page-navigation" aria-label="页面">
+<nav class="page-navigation">
   <div class="nav-page nav-page-previous">
-      <a href="./03-h3.html" class="pagination-link" aria-label="空间编码与上报合并">
-        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-number">3</span>&nbsp; <span class="chapter-title">空间编码与上报合并</span></span>
-      </a>          
+      <a href="./03-h3.html" class="pagination-link" aria-label="两条路上的报告怎样合并">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-number">3</span>&nbsp; <span class="chapter-title">两条路上的报告怎样合并</span></span>
+      </a>
   </div>
   <div class="nav-page nav-page-next">
-      <a href="./02-tiles.html" class="pagination-link" aria-label="瓦片范围与分层聚合">
-        <span class="nav-page-text"><span class="chapter-number">5</span>&nbsp; <span class="chapter-title">瓦片范围与分层聚合</span></span> <i class="bi bi-arrow-right-short"></i>
+      <a href="./02-tiles.html" class="pagination-link" aria-label="放大地图后怎样核对数量">
+        <span class="nav-page-text"><span class="chapter-number">5</span>&nbsp; <span class="chapter-title">放大地图后怎样核对数量</span></span> <i class="bi bi-arrow-right-short"></i>
       </a>
   </div>
 </nav>

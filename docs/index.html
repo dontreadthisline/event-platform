@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>交通事件存储与空间查询 · event-platform 讲义</title>
-<meta name="description" content="从一条拥堵上报出发，分析交通事件的存储、核实、合并、路线召回与并发更新。">
+<meta name="description" content="从一条施工上报出发，分析交通事件的存储、核实、合并、路线召回与并发更新。">
 <link rel="stylesheet" href="resources/lecture.css">
 </head>
 <body class="cover">
@@ -14,7 +14,7 @@
 <section class="hero">
 <small>TRAFFIC EVENTS · 八讲</small>
 <h1>交通事件存储与空间查询</h1>
-<p class="sub">事件时态、地理索引与并发控制</p>
+<p class="sub">从两次上报追到地图上的一个点</p>
 <svg viewBox="0 0 460 230" role="img" aria-label="两次报告分布在相邻格内，一条路线经过首报点。底部时间轴标出观察、合并和新期限。">
 <defs>
 <path id="cell" d="M0 -36 31 -18 31 18 0 36 -31 18 -31 -18Z"/>
@@ -37,19 +37,19 @@
 <text x="42" y="216">12:00</text><text x="114" y="216">12:08</text><text x="390" y="216">12:42 到期</text>
 <circle cx="150" cy="188" r="4" fill="#2f6b52"/><text x="202" y="176">12:12 确认</text>
 </svg>
-<p>两名司机在相邻路段上报拥堵。系统合并了两次上报，第二条路段的导航却查不到这条记录。要解释这个结果，先查合并时保留的路段编号，再查导航请求提供的路线几何。</p>
+<p>两名司机在相邻路段上报施工。系统合并了两次上报，第二条路段的导航却查不到这条记录。要解释这个结果，先查合并时保留的路段编号，再查导航请求提供的路线几何。</p>
 <a href="book.html">开始阅读 →</a>
 </section>
 <section id="chapters"><h2>全书大纲</h2>
-<a class="row" href="book.html"><b>序</b><strong>导读与实验约定</strong><span>同一条拥堵记录在详情、路线与瓦片中的可见性。</span></a>
-<a class="row" href="04-architecture.html"><b>一</b><strong>事件存储与事务边界</strong><span>一次上报写入哪些表，哪些判断发生在事务之外？</span></a>
-<a class="row" href="01-lifecycle.html"><b>二</b><strong>事件时态与投票规则</strong><span>区分观察、建档、续期和到期四个时刻。</span></a>
-<a class="row" href="03-h3.html"><b>三</b><strong>空间编码与上报合并</strong><span>用相邻格与时间窗判断两次观察能否合并。</span></a>
-<a class="row" href="05-funnels.html"><b>四</b><strong>路线召回与距离判别</strong><span>从路段编号和路线几何分别查找沿途事件。</span></a>
-<a class="row" href="02-tiles.html"><b>五</b><strong>瓦片范围与分层聚合</strong><span>按瓦片筛点，再按 H3 父格统计事件类型。</span></a>
-<a class="row" href="06-index-boundary.html"><b>六</b><strong>查询计划与更新冲突</strong><span>从索引谓词到并发写入，核对两类数据库保证。</span></a>
-<a class="row" href="07-benchmark.html"><b>七</b><strong>边界实验与延迟分析</strong><span>复现候选漏选，区分本次实验与存档压测。</span></a>
-<a class="row" href="08-api.html"><b>八</b><strong>接口契约与回归验证</strong><span>按事件编号核对响应、重试行为和终态。</span></a>
+<a class="row" href="book.html"><b>序</b><strong>两份上报，一处施工</strong><span>同一条施工记录在详情、路线与瓦片中的可见性。</span></a>
+<a class="row" href="04-architecture.html"><b>一</b><strong>一次上报写进了哪些表</strong><span>一次上报写入哪些表，哪些判断发生在事务之外？</span></a>
+<a class="row" href="01-lifecycle.html"><b>二</b><strong>施工标记什么时候撤下</strong><span>区分观察、建档、续期和到期四个时刻。</span></a>
+<a class="row" href="03-h3.html"><b>三</b><strong>两条路上的报告怎样合并</strong><span>用相邻格与时间窗判断两次观察能否合并。</span></a>
+<a class="row" href="05-funnels.html"><b>四</b><strong>在辅路上找回主路的施工</strong><span>从路段编号和路线几何分别查找沿途事件。</span></a>
+<a class="row" href="02-tiles.html"><b>五</b><strong>放大地图后怎样核对数量</strong><span>按瓦片筛点，再按 H3 父格统计事件类型。</span></a>
+<a class="row" href="06-index-boundary.html"><b>六</b><strong>两次确认为什么只多了一票</strong><span>从索引谓词到并发写入，核对两类数据库保证。</span></a>
+<a class="row" href="07-benchmark.html"><b>七</b><strong>怎样复现一次漏选</strong><span>复现候选漏选，区分本次实验与存档压测。</span></a>
+<a class="row" href="08-api.html"><b>八</b><strong>用一个编号验完上报、确认和撤回</strong><span>按事件编号核对响应、重试行为和终态。</span></a>
 </section>
 <footer><a href="https://github.com/dontreadthisline/event-platform">源码与测试 ↗</a><a href="openapi.json">OpenAPI 契约</a><a href="https://dontreadthisline.github.io/map/">返回地图集</a></footer>
 </main></body></html>

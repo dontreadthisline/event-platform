@@ -8,7 +8,7 @@ lang: zh-CN
 book:
   title: "交通事件存储与空间查询"
   subtitle: "event-platform · 事件时态、地理索引与并发控制"
-  description: "以拥堵上报为例，分析 PostgreSQL 事务、H3 候选集、PostGIS 距离判别与地图瓦片的可见性。"
+  description: "以施工和拥堵为例，分析 PostgreSQL 事务、H3 候选集、PostGIS 距离判别与地图瓦片的可见性。"
   page-navigation: true
   chapters:
     - index.qmd

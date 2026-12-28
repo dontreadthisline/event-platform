@@ -1,8 +1,10 @@
-# 查询计划与更新冲突 {#sec-index-boundary}
+# 两次确认为什么只多了一票 {#sec-index-boundary}
 
-值班人员发现两件事。一张瓦片覆盖的范围很小，数据库却检查了大量行。第二件事与读写顺序有关，两名不同用户都确认了拥堵，详情却只显示一票。前者要核对索引实际作用于哪个表达式，后者要核对写入所依据的版本。即使两次查询都很快，读写之间仍能插入另一个请求。
+丙、丁各确认一次，明细表里有两行。两人读到的旧计数都是 0，分别算得 1，再先后写回 1。第二次更新等到了行锁，写进去的数字却早在等锁前就算好了。
 
-## 活动行与部分索引 {#把查询条件拆成两类}
+查这种问题先跳到[两次确认](#同一行的两次确认)。若明细和计数对得上，只有地图加载很慢，再从下面的查询计划查起。
+
+## 索引里保留哪些记录 {#把查询条件拆成两类}
 
 迁移在 `evt.event` 上建了五个部分索引，均以活动状态限制收录范围。下表列出可以利用的条件。实际选择由优化器决定。
 
@@ -18,7 +20,7 @@
 
 若某一时刻有 $A$ 个活动行，其中 $D$ 个已到期，那么未加空间和类型约束的可见行数为 $A-D$。当 $D$ 较大时，可以先查扫描是否落后。只看全表中终态行的比例，无法解释这部分额外过滤。
 
-## 瓦片表达式与执行计划 {#怎样验证查询计划}
+## 索引表达式要对上哪一列 {#怎样验证查询计划}
 
 路线的 `ST_DWithin` 直接使用 `geography` 列。瓦片对 `geom::geometry` 做 `&&` 判断，操作数类型、表达式和操作符都变了。原有的地理点 GiST 不能直接充当这个几何表达式的索引。可以在独立实验库用下面的只读查询分离范围筛选成本。
 
@@ -43,11 +45,13 @@ WHERE status = 'ACTIVE';
 ANALYZE evt.event;
 ```
 
-## 范围选择率 {#一张覆盖全城的瓦片}
+## 范围扩大后还该走索引吗 {#一张覆盖全城的瓦片}
 
 设瓦片包含 $M$ 个可见点。若 $A>D$，定义 $f=M/(A-D)$。当测试数据集中于一座城，低层级瓦片可能让 $f$ 接近 1。即使有匹配的索引，也要读取大量事件并计算父格。若顺序读取代价更低，顺序扫描就是合理计划。缩小范围后还要观察候选数、回表读块和分组数是否一起下降。新增表达式索引还会增加插入开销和状态更新的维护成本。
 
 ## 同一行的两次确认
+
+把流程拆到读和写之间。串行时丁读到丙的结果，并发时丁可能读到丙提交之前的版本。即使丙、丁的身份完全不同，唯一约束也无法决定后一次写入应该使用哪个版本。
 
 回到投票。初始记录只有一份用户上报，分数为 0.5。甲乙都在 500 米内，都不是首报者。两个请求先后读到同一个旧版本，各自在内存中加一票，再先后完成各自的写事务。
 
@@ -80,7 +84,7 @@ GROUP BY e.id
 HAVING e.confirm_count <> count(v.id);
 ```
 
-## 三种冲突与处理范围
+## 怎样分别保护新建、更新和重试 {#三种冲突与处理范围}
 
 | 交错顺序 | 当前写条件 | 可能结果 |
 |---|---|---|
@@ -92,4 +96,4 @@ HAVING e.confirm_count <> count(v.id);
 
 判重未命中没有现成行可锁。若必须串行决定是否建档，可将判重和插入放入可串行化事务，对序列化失败重试整个事务。还要保留处理请求重发的独立键。按单个格号加唯一约束既挡不住相邻格，又会排斥同格内不同时窗的真实事件。
 
-**源码核对**　[索引定义](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/migrations/001_init.sql) · [读写条件](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/src/event_platform/infrastructure/pg_repositories.py) · [PostgreSQL 表达式索引](https://www.postgresql.org/docs/current/indexes-expressional.html) · [索引定义限制](https://www.postgresql.org/docs/current/sql-createindex.html)
+**源码核对**　[索引定义](https://github.com/dontreadthisline/event-platform/blob/85cf744/migrations/001_init.sql) · [读写条件](https://github.com/dontreadthisline/event-platform/blob/85cf744/src/event_platform/infrastructure/pg_repositories.py) · [PostgreSQL 表达式索引](https://www.postgresql.org/docs/current/indexes-expressional.html) · [索引定义限制](https://www.postgresql.org/docs/current/sql-createindex.html)

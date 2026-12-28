@@ -1,8 +1,10 @@
-# 接口契约与回归验证 {#sec-api}
+# 用一个编号验完上报、确认和撤回 {#sec-api}
 
-客户端拿到 `201` 后，需要决定是新增一个标记，还是刷新地图中已有的标记。两种写入都返回同一状态码，应读取 `merged`，用 `event_id` 关联后续请求。下面把导读的两份报告送入独立测试环境，依次检查挂接路段、重投与撤回。预期结果由接口和仓储代码推导。
+准备两个用户上报、一个用户确认。全程把第一次响应里的 `event_id` 存为 E。每做一次写入，就在下一次请求里检查 E 的去向。这样，即使测试库以后增加了别的样本，也知道应该追踪哪一行。
 
-## 测试环境与时钟 {#先确认服务连接的库}
+下文用短期限的拥堵样本。要复现实例中的施工，另开空实验库，先核对 `CONSTRUCTION` 的期限为七天，再把 `a` 的类型改为 `CONSTRUCTION`，其余身份和计数断言不变。
+
+## 先把测试库与日常数据隔开 {#先确认服务连接的库}
 
 为本例准备空的 PostgreSQL 实验库。先启用 PostGIS 和提供 `h3index`、`h3_cell_to_parent` 的 h3 扩展，再在空库应用一次 `migrations/001_init.sql`。将 `EVT_DATABASE_URL` 设为该库的连接串。启动前可在目标库执行下面的检查。
 
@@ -22,7 +24,7 @@ uv run --frozen uvicorn event_platform.api.main:app --workers 1
 
 设 `EVENT_BASE_URL` 为该测试服务的根地址，不含 `/v1`。`GET /healthz` 固定返回 `{"status":"ok"}`，没有执行查库操作。目录在启动时载入，修改类型期限后需重新装载。以下示例省略 `occurred_at`，两次上报在十分钟内完成。若自行传入时间，建议显式标明 UTC 偏移。接口会把无时区的时间直接当作 UTC，重放多天前的记录会影响可见性。
 
-## 按编号核对写入和查询 {#从上报拿到路线上的标记}
+## 按时间顺序发送请求 {#从上报拿到路线上的标记}
 
 将下面两段 Python 顺序放入同一脚本，在仓库的开发环境中运行。每次从新的空实验库开始。先把 A 和 B 分别挂到 S 和 T，再用两条路线请求核对合并留下的位置。
 
@@ -83,7 +85,9 @@ client.close()
 
 首报者仍为 101。102 的报告虽已并入，却没有取得撤回权限。撤回前重复投票触发唯一约束，事务回滚后用例重新读取事件，返回 `duplicate=true`。撤回后再提交原票，领域方法先遇到终态，尚未执行插票就已返回冲突。重复请求的结果取决于事件当时的状态。
 
-## 请求约束与返回结构 {#请求和返回值}
+## 哪些字段可以跨接口比较 {#请求和返回值}
+
+比较同一个 E 在三种结果中的距离。按编号查详情，`-1` 表示没有查询参照物。按路段直连，`0` 表示路段匹配。按折线查询，`0` 才可能来自几何距离或舍入。客户端展示距离前要先辨认结果属于哪一种。
 
 以下业务路径均以 `/v1` 开头。完整字段见[已发布的 OpenAPI](https://dontreadthisline.github.io/event-platform/openapi.json)。路线的要素属性在代码中逐项组装，契约里的通用对象类型没有写出所有约束。
 
@@ -100,7 +104,7 @@ client.close()
 
 详情的 `distance_m=-1` 表示没有计算距离。路线必须结合 `on_route` 解释零值。瓦片点要素没有这两个字段。详情也不直接返回路段编号，所以本例用直连查询验证挂接结果。仓储里虽有 `search_active`，当前路由没有注册按半径搜索的 HTTP 接口。
 
-## 失败响应与重试 {#常见失败}
+## 超时后能否原样重发 {#常见失败}
 
 | 状态码 | 可复现条件 | 调用方处理 |
 |---|---|---|
@@ -113,4 +117,4 @@ client.close()
 
 回看导读，系统保留了两份上报摘要、一条事件和首报路段 S。单查 T 得到空集合，补入经过 A 的折线后才以周边身份找到该点。撤回后地图为空，详情仍在。一次回归检查应把这几项分别记录，只有这样才能区分合并、召回和可见性引起的差异。
 
-**源码核对**　[路由](https://github.com/dontreadthisline/event-platform/tree/3dbbc38/src/event_platform/api/routes) · [异常映射](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/src/event_platform/api/errors.py) · [投票与撤回](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/src/event_platform/application/submit_verdict.py)
+**源码核对**　[路由](https://github.com/dontreadthisline/event-platform/tree/85cf744/src/event_platform/api/routes) · [异常映射](https://github.com/dontreadthisline/event-platform/blob/85cf744/src/event_platform/api/errors.py) · [投票与撤回](https://github.com/dontreadthisline/event-platform/blob/85cf744/src/event_platform/application/submit_verdict.py)

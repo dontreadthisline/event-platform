@@ -1,8 +1,10 @@
-# 空间编码与上报合并 {#sec-h3}
+# 两条路上的报告怎样合并 {#sec-h3}
 
-两次上报相距约 222 米，分别来自主路 S 和辅路 T。距离、方向和路段编号中，哪一项会阻止合并？在当前实现中，三者都没有直接参与合并判断。要预测事件编号是否相同，需要知道类型、格号、观察时刻和查询时的状态。
+甲在 S，乙在 T。把乙的路段改成 S，判重结果会变吗？再把乙的观察时间从 12:08 改为 12:11，试一次。第一项压根没有出现在判重谓词中，第二项却足以让系统新建一条事件。
 
-## 从经纬度到邻域 {#把坐标变成可检索的候选集}
+## 把甲乙两点落到格子上 {#把坐标变成可检索的候选集}
+
+为方便复算，把街道搬到赤道。甲在 A，乙在 B，C 用来做对照。三个点都报告施工。图中的一环画在 A 周围，实际查询从新到的 B 出发，检查旧点 A 是否落在它的一环内。
 
 记 $H_r(p)$ 为点 $p$ 在 H3 分辨率 $r$ 下的编码，$D_1(h)$ 为格 $h$ 自身及与它相邻的单元。`H3PyProvider.cell` 接受经度、纬度，调用 `latlng_to_cell` 时交换成纬度、经度，将返回的十六进制串按基数 16 转为整数。数据库里两个格号都是 `bigint`。展示时再转回十六进制，避免读者把十进制整数误作字符串格号。
 
@@ -30,7 +32,7 @@
 
 A 所在格为 `89754e64993ffff`。本例一环共七格，含 B 所在的 `89754e64d2fffff`，不含 C 所在的 `89754e64d27ffff`。一环规定的是邻接步数。即使位移保持不变，平移起点也可能改变跨越的格数。不能由此例反推统一的米制半径。
 
-## 候选条件和时间窗 {#原观察时间不会随合并更新}
+## 十分钟从哪次观察算起 {#原观察时间不会随合并更新}
 
 对新报告 $q$，以它的观察时刻 $o_q$ 为中心，在活动事件中搜索。设 $p_i$ 为首报点，$k_i$ 为类型代码，时差单位为分钟。候选 $i$ 还须同时满足
 
@@ -55,7 +57,9 @@ $$
 
 固定一环的编码与参数数量有常数上界。数据库仍须从格号、类型匹配的行中筛选时窗。若同一区域积累 $m$ 个同类活动事件，现有联合索引不按建档时间排列，最坏情况下仍需检查这 $m$ 行。`LIMIT 1` 只限制返回行数。
 
-## 直接编码与父格 {#为什么还保存分辨率-8}
+## 两种第八级格号 {#为什么还保存分辨率-8}
+
+合并用第 9 级，路线还要用第 8 级。想省一个字段时，先检查从细格求父格和直接编码是否总给出同一答案。
 
 新建时分别计算 $H_9(p)$ 和 $H_8(p)$。路线用两列扩大候选集，瓦片却从分辨率 9 的格号沿层级关系取父格。几何边界与层级归属在边缘处可能不一致。用 $p=(0.0002°,0°)$ 复算可得
 
@@ -67,4 +71,4 @@ $$
 
 若用父格批量回填 `h3_res8`，会改变[路线候选](05-funnels.qmd)。若用已存的 `h3_res8` 替换瓦片中的父格函数，又会改变[瓦片分组](02-tiles.qmd)。对账时必须同时说明坐标、分辨率和取格操作。
 
-**源码核对**　[默认合并策略](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/src/event_platform/domain/verdict.py) · [H3 适配器](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/src/event_platform/infrastructure/h3_provider.py) · [候选查询](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/src/event_platform/infrastructure/pg_repositories.py)
+**源码核对**　[默认合并策略](https://github.com/dontreadthisline/event-platform/blob/85cf744/src/event_platform/domain/verdict.py) · [H3 适配器](https://github.com/dontreadthisline/event-platform/blob/85cf744/src/event_platform/infrastructure/h3_provider.py) · [候选查询](https://github.com/dontreadthisline/event-platform/blob/85cf744/src/event_platform/infrastructure/pg_repositories.py)

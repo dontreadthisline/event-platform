@@ -1,8 +1,10 @@
-# 事件存储与事务边界 {#sec-architecture}
+# 一次上报写进了哪些表 {#sec-architecture}
 
-客户端提交拥堵类型、位置和路段，收到一个事件编号。若响应在途中丢失，值班人员怎样查明这次写入是否成功？要回答这个问题，先区分三个对象。报告描述一次观察，事件保存系统目前的判断，通知记录一次已提交的变更。三者的编号和生命周期各自独立。
+甲收到 E，乙却在发送后断网。客服查到 E 的 `report_count` 为 1。这个数字能证明乙的请求成功吗？
 
-## 请求路径与连接范围 {#从-http-到数据库}
+先在 `event_report` 找 E 的两条明细，再比对乙的用户编号和观察时刻。只看计数，分不清乙的请求、另一名司机的补报和甲的重试。下面从一次成功响应往回查。
+
+## 从响应追到事务 {#从-http-到数据库}
 
 启动时，`api/main.py` 打开连接池，`api/deps.py` 将同一个 PostgreSQL 仓储、类型目录、H3 适配器和 UTC 时钟交给各用例。目录从数据库一次装入内存。上报请求先查类型的有效期，再取时钟、编码位置、查找合并对象。一次 HTTP 请求可以先后借用多次连接。
 
@@ -36,7 +38,9 @@
 
 `find_merge_candidate` 读完就归还连接。应用在内存中创建或修改 `Event`，随后调用 `insert_event` 或 `save_merge`。即便连接池恰好再次交出同一条连接，前一次读取与后一次写入之间也没有持续持有的行锁。这个间隔决定了[第六讲](06-index-boundary.qmd)的冲突条件。
 
-## 五张表与两种计数 {#五张表各自保留什么}
+## 用明细复算合并次数 {#五张表各自保留什么}
+
+先把甲、乙、丙写在纸上。甲和乙各贡献一条上报，丙只贡献一票。下面按每张表的一行代表什么来读。
 
 | `evt` 中的表 | 一行的含义 | 关联与限制 |
 |---|---|---|
@@ -63,7 +67,9 @@ HAVING count(r.id) <> 1 + e.report_count
 
 导读中的两份报告对应 `reports = 2`、`report_count = 1`，查询应返回空集。摘要只含类型、经纬度、来源、观察时间和用户编号。第二份报告携带的路段、方向、元数据和证据均不在摘要里，也不改写首报的相应字段。因此，即使计数完全相符，单靠这五张表也无法重建第二次请求。
 
-## 提交、重试与通知 {#同一次提交能保证什么}
+## 响应丢失之后 {#同一次提交能保证什么}
+
+假设乙没有看到响应就又按了一次提交。即使两次都返回 E，第一次也可能已经给 E 加过 0.5 分。要判断重试是否安全，需要检查服务有没有单独识别这一次请求。
 
 新建先用 `RETURNING id` 取得主键，再写摘要与 `CREATED` 通知。合并要求目标仍为 `ACTIVE`，更新零行会抛出状态迁移异常。任一写入失败，整个写事务回滚。若提交成功后响应丢失，重发同一请求可能再次合并并提高分数。摘要表没有客户端请求键，不能凭相同的用户、时间和坐标区分重试与两次真实观察。
 
@@ -71,4 +77,4 @@ HAVING count(r.id) <> 1 + e.report_count
 
 `drain_outbox` 默认按编号挑选至多 100 条未处理记录，更新 `processed_at`，退出连接上下文后再逐条打印。若进程在这两步之间退出，标记可能已经提交，日志却没有出现。外部订阅者的接收和确认均不在此事务内。要检验写入结果，应查业务表和通知行，不能只统计消费日志。
 
-**源码核对**　[建表与索引](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/migrations/001_init.sql) · [上报用例](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/src/event_platform/application/report_event.py) · [仓储与消费](https://github.com/dontreadthisline/event-platform/blob/3dbbc38/src/event_platform/infrastructure/pg_repositories.py)
+**源码核对**　[建表与索引](https://github.com/dontreadthisline/event-platform/blob/85cf744/migrations/001_init.sql) · [上报用例](https://github.com/dontreadthisline/event-platform/blob/85cf744/src/event_platform/application/report_event.py) · [仓储与消费](https://github.com/dontreadthisline/event-platform/blob/85cf744/src/event_platform/infrastructure/pg_repositories.py)

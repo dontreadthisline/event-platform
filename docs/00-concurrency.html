@@ -1,0 +1,1028 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN" xml:lang="zh-CN"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.10">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="从拥堵上报与导航提醒出发，推导路线距离基准，分析 H3 预筛、时间约束、瓦片统计与并发更新。">
+
+<title>8&nbsp; 并发更新与请求重试 – 交通事件存储与空间查询</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./06-index-boundary.html" rel="next">
+<link href="./04-architecture.html" rel="prev">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-c93025ad43199b37c97217bfed81a3d5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-f91671ebb9369859f7983e98d0131cd7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "sidebar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "start",
+  "type": "textbox",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "没有结果",
+    "search-matching-documents-text": "匹配的文档",
+    "search-copy-link-title": "复制搜索链接",
+    "search-hide-matches-text": "隐藏其它匹配结果",
+    "search-more-match-text": "更多匹配结果",
+    "search-more-matches-text": "更多匹配结果",
+    "search-clear-button-title": "清除",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "取消",
+    "search-submit-button-title": "提交",
+    "search-label": "搜索"
+  }
+}</script>
+<!-- 侧栏收起（阅读模式）注入：抽屉把手式切换
+     展开态：把手吸附在左侧章节栏右缘（垂直居中，半透明竖条，hover 显形）
+     阅读态：把手贴视口左缘；隐藏两侧目录，正文居中为纯书页
+     交互：点击把手或按 [ 切换；localStorage 记忆；带滑动过渡 -->
+<style>
+  /* 把手/退场位移所用的目录列宽变量定义在各主题 theme.scss 的三栏 grid 处（单一来源） */
+
+  #gen-drawer-handle {
+    position: fixed; top: 50%; transform: translateY(-50%);
+    left: var(--gen-col, 250px);   // 与主题三栏 grid 的目录列宽同源，无 JS 测量
+    width: 16px; height: 64px;
+    border: none; border-radius: 0 8px 8px 0;
+    background: rgba(0, 0, 0, 0.05);
+    color: rgba(0, 0, 0, 0.35);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; cursor: pointer; user-select: none; z-index: 1500;
+    transition: left .3s ease, background .15s, color .15s;
+  }
+  #gen-drawer-handle:hover { background: rgba(0, 0, 0, 0.12); color: rgba(0,0,0,.6); }
+  .dark #gen-drawer-handle { background: rgba(255,255,255,.07); color: rgba(255,255,255,.4); }
+  .dark #gen-drawer-handle:hover { background: rgba(255,255,255,.16); color: rgba(255,255,255,.75); }
+
+  /* 窄屏：Quarto 自带移动侧栏机制接管，隐藏自定义把手 */
+  @media (max-width: 991.98px) { #gen-drawer-handle { display: none !important; } }
+
+  /* 过渡动画 */
+  #quarto-sidebar { transition: margin-left .3s ease, opacity .3s ease; }
+  #quarto-content { transition: grid-template-columns .3s ease; }
+
+  /* 阅读模式：三区布局 —— 窄左边距 + 正文(58rem) + 右侧本章小节导航，整体居中；
+     右导航复用 Quarto 原生 margin-sidebar（含 scroll-spy 高亮），重安置到留白区 */
+  body.gen-reading #gen-drawer-handle { left: 0; border-radius: 0 8px 8px 0; }
+  body.gen-reading #quarto-sidebar {
+    margin-left: calc(-1 * var(--gen-col, 250px)); opacity: 0; pointer-events: none;
+  }
+  body.gen-reading #quarto-content {
+    grid-template-columns: 2.5rem minmax(0, var(--gen-reading-max, 58rem)) clamp(12rem, 14vw, 15rem) 2.5rem !important;
+    justify-content: center;
+  }
+  body.gen-reading #quarto-content > * { grid-column: 2 !important; }
+  body.gen-reading #quarto-content > main.content { max-width: none !important; }
+  body.gen-reading #quarto-content > #quarto-margin-sidebar {
+    grid-column: 3 !important;
+    display: block !important;
+    opacity: 1 !important; visibility: visible !important;
+    width: auto !important; max-width: none !important;
+    max-height: 85vh; overflow-y: auto;
+    position: sticky; top: 1.5rem;
+    padding-left: 1.25rem;
+    font-size: 0.85em;
+    border-left: 1px solid rgba(0, 0, 0, 0.08);
+  }
+  .dark body.gen-reading #quarto-content > #quarto-margin-sidebar,
+  body.dark.gen-reading #quarto-content > #quarto-margin-sidebar { border-color: rgba(255,255,255,.1); }
+  body.gen-reading #quarto-sidebar-glass { display: none !important; }
+  body.gen-reading main.content > p,
+  body.gen-reading main.content > ul,
+  body.gen-reading main.content > ol,
+  body.gen-reading main.content > h1,
+  body.gen-reading main.content > h2,
+  body.gen-reading main.content > h3,
+  body.gen-reading main.content > h4,
+  body.gen-reading main.content > blockquote {
+    max-width: 44rem;
+  }
+  body.gen-reading main.content > table { width: 100%; }
+
+  /* 窄屏退回居中单栏（右导航放不下则隐藏） */
+  @media (max-width: 1199.98px) {
+    body.gen-reading #quarto-content { grid-template-columns: 1fr min(46rem, 92vw) 1fr !important; }
+    body.gen-reading #quarto-content > * { grid-column: 2 !important; }
+    body.gen-reading #quarto-content > #quarto-margin-sidebar { display: none !important; }
+  }
+</style>
+
+<script>
+  (function () {
+    var KEY = 'genesis-reading-mode';
+    // 尽早应用记忆状态，避免闪烁
+    if (localStorage.getItem(KEY) === '1') {
+      document.documentElement.classList.add('gen-reading');
+    }
+    function apply(on) {
+      document.body.classList.toggle('gen-reading', on);
+      document.documentElement.classList.toggle('gen-reading', on);
+      localStorage.setItem(KEY, on ? '1' : '0');
+    }
+    document.addEventListener('DOMContentLoaded', function () {
+      if (document.documentElement.classList.contains('gen-reading')) {
+        document.body.classList.add('gen-reading');
+      }
+      var handle = document.createElement('button');
+      handle.id = 'gen-drawer-handle';
+      handle.type = 'button';
+      handle.title = '切换阅读模式（隐藏两侧目录）快捷键 [';
+      handle.setAttribute('aria-label', '切换阅读模式');
+      handle.addEventListener('click', function () {
+        var on = !document.body.classList.contains('gen-reading');
+        apply(on);
+        handle.textContent = on ? '\u203A' : '\u2039';
+      });
+      document.body.appendChild(handle);
+      handle.textContent = document.body.classList.contains('gen-reading') ? '\u203A' : '\u2039';
+      document.addEventListener('keydown', function (e) {
+        if (e.key === '[' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
+          handle.click();
+        }
+      });
+    });
+  })();
+</script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const nav = document.getElementById('quarto-sidebar');
+  if (!nav) return;
+  const bar = document.createElement('div');
+  bar.className = 'book-nav';
+  const a = document.createElement('a');
+  a.href = 'index.html';
+  a.textContent = '← 封面与目录';
+  const repo = document.createElement('a');
+  repo.href = 'https://github.com/dontreadthisline/event-platform';
+  repo.textContent = 'GitHub ↗';
+  bar.append(a, repo);
+  nav.prepend(bar);
+});
+</script>
+<link rel="stylesheet" href="resources/lecture.css">
+<script defer="" src="resources/lecture.js"></script>
+
+  <script>window.backupDefine = window.define; window.define = undefined;</script><script src="resources/libs/katex/katex.min.js"></script>
+  <script>document.addEventListener("DOMContentLoaded", function () {
+ var mathElements = document.getElementsByClassName("math");
+ var macros = [];
+ for (var i = 0; i < mathElements.length; i++) {
+  var texText = mathElements[i].firstChild;
+  if (mathElements[i].tagName == "SPAN") {
+   katex.render(texText.data, mathElements[i], {
+    displayMode: mathElements[i].classList.contains('display'),
+    throwOnError: false,
+    macros: macros,
+    fleqn: false
+   });
+}}});
+  </script>
+  <script>window.define = window.backupDefine; window.backupDefine = undefined;</script><link rel="stylesheet" href="resources/libs/katex/katex.min.css">
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="nav-sidebar floating quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">跳至主要内容</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+  <nav class="quarto-secondary-nav" aria-label="工具栏">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="展开或折叠侧边栏导航" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="路径"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./00-concurrency.html"><span class="chapter-number">8</span>&nbsp; <span class="chapter-title">并发更新与请求重试</span></a></li></ol></nav>
+        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="搜索" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="网站">
+    <div class="pt-lg-2 mt-2 text-left sidebar-header">
+    <div class="sidebar-title mb-0 py-0">
+      <a href="./book.html">交通事件存储与空间查询</a>
+    </div>
+      </div>
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="搜索"></div>
+        </div>
+        </div>
+    <div class="sidebar-menu-container">
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./book.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">概述</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./00-model.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">1</span>&nbsp; <span class="chapter-title">交通事件与查询模型</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./01-lifecycle.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">2</span>&nbsp; <span class="chapter-title">有效期、置信度与状态转移</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./03-h3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">3</span>&nbsp; <span class="chapter-title">空间邻接与报告合并</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./00-distance.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">4</span>&nbsp; <span class="chapter-title">路线走廊与距离基准</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./05-funnels.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">5</span>&nbsp; <span class="chapter-title">路段匹配与走廊检索</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./02-tiles.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">6</span>&nbsp; <span class="chapter-title">瓦片范围与空间聚合</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./04-architecture.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">7</span>&nbsp; <span class="chapter-title">存储模型与服务架构</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./00-concurrency.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text"><span class="chapter-number">8</span>&nbsp; <span class="chapter-title">并发更新与请求重试</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./06-index-boundary.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">9</span>&nbsp; <span class="chapter-title">查询谓词与数据库索引</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./08-api.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">10</span>&nbsp; <span class="chapter-title">服务接口与端到端验证</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./07-benchmark.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">11</span>&nbsp; <span class="chapter-title">正确性验证与性能评估</span></span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">本章目录</h2>
+
+  <ul>
+  <li><a href="#明细唯一性与汇总一致性" id="toc-明细唯一性与汇总一致性" class="nav-link active" data-scroll-target="#明细唯一性与汇总一致性"><span class="header-section-number">8.1</span> 明细唯一性与汇总一致性</a></li>
+  <li><a href="#已有事件的条件更新" id="toc-已有事件的条件更新" class="nav-link" data-scroll-target="#已有事件的条件更新"><span class="header-section-number">8.2</span> 已有事件的条件更新</a></li>
+  <li><a href="#首次建档的竞争" id="toc-首次建档的竞争" class="nav-link" data-scroll-target="#首次建档的竞争"><span class="header-section-number">8.3</span> 首次建档的竞争</a></li>
+  <li><a href="#重发请求的身份" id="toc-重发请求的身份" class="nav-link" data-scroll-target="#重发请求的身份"><span class="header-section-number">8.4</span> 重发请求的身份</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title"><span class="chapter-number">8</span>&nbsp; <span class="chapter-title">并发更新与请求重试</span></h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+
+
+
+  </div>
+
+
+
+</header>
+
+
+<p>一条事件只有一份用户首报，当前分数为 0.5，确认票数为零。两名不同用户都在首报点 500 米以内，各确认一次。若两次操作依次完成，事件应有两票、2.5 分。数据库中即使存在两张有效选票，汇总行仍可能只记下一票。</p>
+<section id="明细唯一性与汇总一致性" class="level2" data-number="8.1">
+<h2 data-number="8.1" class="anchored" data-anchor-id="明细唯一性与汇总一致性"><span class="header-section-number">8.1</span> 明细唯一性与汇总一致性</h2>
+<p>用 <span class="math inline">x=(c,s)</span> 表示确认票数与分数。两张票的权重均为 1。一次确认执行变换 <span class="math inline">F(c,s)=(c+1,s+1)</span>。串行操作的结果为</p>
+<p><span class="math display">
+F(F(0,0.5))=(2,2.5).
+</span></p>
+<p>若两个请求先后读到同一版本 <span class="math inline">x_0</span>，便各自算出 <span class="math inline">F(x_0)=(1,1.5)</span>。更新语句将应用给出的数值写入相应列。后一次写入即使等待前一次提交，所写的值也没有随之改变。</p>
+<figure class="plate figure">
+<svg viewbox="0 0 460 252" role="img" aria-label="甲乙都在首次写入前读到零票。两个写事务依次把确认数设为一，投票表已有两行。">
+<g fill="#35567f"><text x="78" y="22">请求甲</text><text x="382" y="22">请求乙</text></g>
+<text x="230" y="22">事件行</text>
+<path d="M78 35V211M382 35V211M230 35V211" stroke="#c6b88e" stroke-dasharray="4 4"></path>
+<g stroke="#35567f" fill="none"><path d="M230 49H78l8 -5m-8 5 8 5M230 91H382l-8 -5m8 5 -8 5"></path></g>
+<text x="150" y="41">读 0 票</text><text x="310" y="82">读 0 票</text>
+<g stroke="#a63a2a" fill="none" stroke-width="2"><path d="M78 141H230l-8 -5m8 5 -8 5M382 189H230l8 -5m-8 5 8 5"></path></g>
+<text x="150" y="131">写 1 票</text><text x="310" y="179">写 1 票</text>
+<text x="230" y="236" fill="#a63a2a">明细 2 票　事件 1 票　分数 1.5</text>
+</svg>
+<figcaption><b>图 8.1</b>时间向下。每个写箭头代表一次独立提交，包含插票、更新事件、写通知。按仓储 SQL 推演，未在数据库中制造竞争。</figcaption>
+</figure>
+<p>唯一键 <code>(event_id, uid)</code> 检查同一用户是否重复投票。图中两名用户编号不同，均能通过该约束。按以下语句可以从同一读快照查出确认数与明细不符的事件。预先导入计数或清理过明细的样本要分开处理。</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> e.<span class="kw">id</span>, e.confirm_count, <span class="fu">count</span>(v.<span class="kw">id</span>) <span class="kw">AS</span> votes</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> evt.event e</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">LEFT</span> <span class="kw">JOIN</span> evt.event_verdict v</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>  <span class="kw">ON</span> v.event_id <span class="op">=</span> e.<span class="kw">id</span> <span class="kw">AND</span> v.verdict <span class="op">=</span> <span class="st">'CONFIRM'</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="kw">GROUP</span> <span class="kw">BY</span> e.<span class="kw">id</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="kw">HAVING</span> e.confirm_count <span class="op">&lt;&gt;</span> <span class="fu">count</span>(v.<span class="kw">id</span>);</span></code></pre></div><button title="复制到剪贴板" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="已有事件的条件更新" class="level2" data-number="8.2">
+<h2 data-number="8.2" class="anchored" data-anchor-id="已有事件的条件更新"><span class="header-section-number">8.2</span> 已有事件的条件更新</h2>
+<p>当前 <code>save_verdict</code> 只按编号定位事件，还会写回状态。若读到活动行后，另一个用户先撤回，迟到的确认操作可能把已经撤回的行重新改为活动。仅把计数器改为原子加一，无法解决这类状态冲突。</p>
+<p>一种改法是在同一个事务中先锁定事件行，再重新检查状态和期限，读取最新计数后执行领域操作。另一种做法是给事件增加版本号 <span class="math inline">v</span>，写入时要求版本仍与读取时一致。以下为后一种设计，当前迁移没有该列。</p>
+<div id="alg-version" class="theorem algorithm">
+<p><span class="theorem-title"><strong>Algorithm 8.1 (带版本检查的投票事务)</strong></span> 输入　事件编号 <span class="math inline">i</span>、投票 <span class="math inline">q</span>、最多尝试次数 <span class="math inline">b</span>。<br>
+输出　成功、重复投票、状态冲突或重试次数耗尽。要求所有修改事件的路径都递增版本。</p>
+<p><span class="math display">
+\begin{array}{rl}
+1 &amp; \mathbf{for}\ j=1,\ldots,b\ \mathbf{do}\\
+2 &amp; \quad (x,v)\gets\mathrm{Read}(i)\\
+3 &amp; \quad\mathbf{if}\ \neg\mathrm{Allowed}(x,q)\ \mathbf{then\ return}\ \mathrm{Conflict}\\
+4 &amp; \quad y\gets\mathrm{Apply}(x,q)\\
+5 &amp; \quad \mathrm{Begin}()\\
+6 &amp; \quad\mathbf{if}\ \neg\mathrm{InsertOnce}(i,q)\ \mathbf{then}\\
+7 &amp; \quad\quad\mathrm{Rollback}()\ ;\ \mathbf{return}\ \mathrm{Duplicate}\\
+8 &amp; \quad\mathbf{if}\ \mathrm{UpdateIfVersion}(i,v,y,v+1)\ \mathbf{then}\\
+9 &amp; \quad\quad\mathrm{Notify}(i,y)\ ;\ \mathrm{Commit}()\ ;\ \mathbf{return}\ y\\
+10 &amp; \quad\mathrm{Rollback}()\\
+11 &amp; \mathbf{return}\ \mathrm{RetryLimit}
+\end{array}
+</span></p>
+</div>
+<p>第 8 行比较版本、写入新值和递增版本必须在同一条条件更新中完成。两个请求读到版本 5，至多一个能把它更新为 6。另一个请求更新零行，第 10 行连同它已插入的投票一起回滚。下一次读取版本 6 后才重新计算。如果提交本身的结果未知，还需查询请求的处理记录，不能把未知直接当作回滚。</p>
+</section>
+<section id="首次建档的竞争" class="level2" data-number="8.3">
+<h2 data-number="8.3" class="anchored" data-anchor-id="首次建档的竞争"><span class="header-section-number">8.3</span> 首次建档的竞争</h2>
+<p>假定两个请求在相邻格内报告同一类拥堵，且都未查到候选。它们各自插入新行，数据库分配两个不同的主键。即使给每行加版本号，也没有一个共同的旧版本可供两次更新竞争。</p>
+<p>若要求结果等价于某种串行执行，可在可串行化事务内完成候选读取和新建，对序列化失败重试整个事务。仅给格号设置唯一键会排斥同一格中不同时间的独立事件，又挡不住相邻格上的同时新建。</p>
+</section>
+<section id="重发请求的身份" class="level2" data-number="8.4">
+<h2 data-number="8.4" class="anchored" data-anchor-id="重发请求的身份"><span class="header-section-number">8.4</span> 重发请求的身份</h2>
+<p>同一用户可能在 12:00 和 12:08 各看见一次拥堵，也可能只在 12:00 发了一次，客户端在连接中断后重发。位置和类型相同不足以区分这两种情况。服务若要保证同一次操作只产生一份上报，可由客户端为每次观察生成独立请求键。</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th style="text-align: left;">情形</th>
+<th style="text-align: left;">应比较的对象</th>
+<th style="text-align: left;">可采用的处理</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">同一上报重发</td>
+<td style="text-align: left;">用户和请求键</td>
+<td style="text-align: left;">返回首次提交结果，拒绝同键不同载荷</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">两份报告来自同一现场</td>
+<td style="text-align: left;">位置、时间与类型</td>
+<td style="text-align: left;">依第三章规则合并</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">同一用户再次投票</td>
+<td style="text-align: left;">事件编号和用户编号</td>
+<td style="text-align: left;">由唯一约束拒绝第二张票</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">两名用户同时确认</td>
+<td style="text-align: left;">汇总行的读取版本</td>
+<td style="text-align: left;">重读后应用尚未计入的那张票</td>
+</tr>
+</tbody>
+</table>
+<p>请求键和对应结果也应随业务变更一起提交。当前上报接口没有请求键。第十章的 HTTP 示例只验证现有语义，不依赖本章提出的版本列或去重表。</p>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "已复制");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "已复制");
+        tooltip = new bootstrap.Tooltip(button,
+          { trigger: "manual",
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config);
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined;
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              }
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            }
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"可滚动的代码","output":"可滚动的输出"};
+  </script>
+<nav class="page-navigation" aria-label="页面">
+  <div class="nav-page nav-page-previous">
+      <a href="./04-architecture.html" class="pagination-link" aria-label="存储模型与服务架构">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-number">7</span>&nbsp; <span class="chapter-title">存储模型与服务架构</span></span>
+      </a>
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="./06-index-boundary.html" class="pagination-link" aria-label="查询谓词与数据库索引">
+        <span class="nav-page-text"><span class="chapter-number">9</span>&nbsp; <span class="chapter-title">查询谓词与数据库索引</span></span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

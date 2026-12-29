@@ -21,8 +21,8 @@ cd ..
 
 # ---- 产物验证 ---------------------------------------------------------------
 pages=$({ ls docs-book/book/*.html 2>/dev/null || true; } | wc -l | tr -d ' ')
-if [ "$pages" -lt 9 ]; then
-  echo "错误: 预期序言和至少 8 章，实际 $pages 页" >&2
+if [ "$pages" -ne 13 ]; then
+  echo "错误: 预期封面、概述和 11 章，实际 $pages 页" >&2
   exit 1
 fi
 echo "页面数: $pages ✓"

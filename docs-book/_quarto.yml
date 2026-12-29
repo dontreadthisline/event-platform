@@ -8,18 +8,21 @@ lang: zh-CN
 book:
   title: "交通事件存储与空间查询"
   subtitle: "event-platform · 事件时态、地理索引与并发控制"
-  description: "以施工和拥堵为例，分析 PostgreSQL 事务、H3 候选集、PostGIS 距离判别与地图瓦片的可见性。"
+  description: "从拥堵上报与导航提醒出发，推导路线距离基准，分析 H3 预筛、时间约束、瓦片统计与并发更新。"
   page-navigation: true
   chapters:
     - index.qmd
-    - 04-architecture.qmd
+    - 00-model.qmd
     - 01-lifecycle.qmd
     - 03-h3.qmd
+    - 00-distance.qmd
     - 05-funnels.qmd
     - 02-tiles.qmd
+    - 04-architecture.qmd
+    - 00-concurrency.qmd
     - 06-index-boundary.qmd
-    - 07-benchmark.qmd
     - 08-api.qmd
+    - 07-benchmark.qmd
 
 format:
   indigo-atlas-html:

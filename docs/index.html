@@ -1,21 +1,155 @@
-<!doctype html>
-<html lang="zh-CN">
+<!DOCTYPE html>
+<html lang="zh">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>交通事件存储与空间查询 · event-platform 讲义</title>
-<meta name="description" content="从一条施工上报出发，分析交通事件的存储、核实、合并、路线召回与并发更新。">
-<link rel="stylesheet" href="resources/lecture.css">
+<title>交通事件存储与空间查询 · event-platform</title>
+<meta name="description" content="从拥堵上报出发，分析路线检索、空间聚合与系统设计。">
+<style>
+:root {
+  --ink: #1c2b2d; --dim: #5f7072; --faint: #9aa8a9;
+  --accent: #0e6b5c; --accent-deep: #0a5246; --signal: #c2410c;
+  --panel: #eef4f2; --border: rgba(14,107,92,.18);
+  --paper: #faf9f6;
+  --serif: "Noto Serif SC","Songti SC","STSong",Georgia,serif;
+  --kai: "Kaiti SC","STKaiti",KaiTi,"Xingkai SC",serif;
+  --sans: -apple-system,"PingFang SC","Noto Sans SC",sans-serif;
+  --mono: ui-monospace,"SF Mono",Menlo,monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body { background: var(--paper); color: var(--ink); font-family: var(--sans); line-height: 1.9; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 0 28px; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { color: var(--accent-deep); }
+
+/* ---------- nav ---------- */
+nav { position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+  background: rgba(250,249,246,.93); backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border); }
+nav .bar { max-width: 1000px; margin: 0 auto; padding: 12px 28px;
+  display: flex; align-items: baseline; gap: 18px; }
+nav .brand { font-family: var(--kai); font-size: 21px; color: var(--ink); }
+nav .brand b { color: var(--accent); font-weight: 600; }
+nav .links { margin-left: auto; display: flex; gap: 22px; font-size: 13.5px; }
+nav .links a { color: var(--dim); }
+nav .links a:hover { color: var(--accent); }
+
+/* ---------- hero ---------- */
+.screen { min-height: 100vh; display: flex; flex-direction: column;
+  justify-content: center; padding: 96px 0 56px; position: relative; }
+.hero { text-align: center; position: relative; }
+.cellfield { position: absolute; inset: 0; pointer-events: none; opacity: .55; }
+.hero .kicker { font: 500 13.5px var(--mono); color: var(--accent);
+  letter-spacing: 4px; margin-bottom: 26px; }
+.hero h1 { font-family: var(--kai); font-weight: 500; font-size: 64px;
+  line-height: 1.25; letter-spacing: 2px; }
+.hero h1 .fade { color: var(--faint); }
+.hero .sub { margin: 22px auto 0; font-size: 18.5px; color: var(--dim);
+  max-width: 640px; }
+.hero .thesis { margin: 44px auto 0; max-width: 720px;
+  font-family: var(--serif); font-size: 17.5px; line-height: 2.2;
+  border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  padding: 26px 14px; text-align: left; }
+.hero .thesis b { color: var(--accent); font-weight: 600; }
+.hero .thesis .mark { color: var(--signal); font-weight: 600; }
+.hero .cta { margin-top: 68px; display: flex; gap: 16px 40px;
+  justify-content: center; align-items: baseline; flex-wrap: wrap; }
+.cta-link { font-family: var(--serif); font-style: italic; font-size: 18px;
+  color: var(--ink); border-bottom: 1px solid transparent; padding-bottom: 2px;
+  transition: border-color .2s, color .2s; }
+.cta-link:hover { border-bottom-color: transparent; color: var(--accent-deep); }
+.cta-link .arr { font-style: normal; font-family: var(--mono);
+  font-size: 14px; margin-left: 5px; color: var(--accent); }
+
+/* ---------- 洞见屏：三列 ---------- */
+.insight { padding: 110px 0; }
+.insight h2, .chapters h2 { font-family: var(--serif); font-size: 33px;
+  font-weight: 600; text-align: center; margin-bottom: 14px; }
+.insight .lead, .chapters .lead { text-align: center; color: var(--dim);
+  font-size: 15.5px; margin-bottom: 52px; }
+.trio { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0; }
+.paradigm { padding: 36px 30px; border-top: 1px solid var(--border); }
+.paradigm + .paradigm { border-left: 1px solid var(--border); }
+.paradigm .n { font: 600 12.5px var(--mono); color: var(--signal);
+  letter-spacing: 2px; }
+.paradigm .t { font-family: var(--serif); font-size: 21.5px; font-weight: 600;
+  margin: 8px 0 6px; }
+.paradigm .s { color: var(--dim); font-size: 14px; margin-bottom: 22px; }
+.paradigm .v { display: flex; align-items: center; justify-content: center;
+  min-height: 185px; }
+@media (max-width: 900px) {
+  .trio { grid-template-columns: 1fr; }
+  .paradigm + .paradigm { border-left: none; }
+  .hero h1 { font-size: 44px; }
+}
+
+/* ---------- 章节屏 ---------- */
+.chapters { padding: 110px 0 90px; }
+.route { margin: 0 auto; width: 100%; max-width: 780px; display: block; }
+.chap-list { max-width: 720px; margin: 30px auto 0; }
+.chap { display: flex; align-items: baseline; gap: 20px;
+  padding: 15px 10px; border-bottom: 1px solid var(--border);
+  transition: background .18s, padding-left .18s; }
+.chap:hover { background: var(--panel); padding-left: 22px; }
+.chap .no { font: 600 13px var(--mono); color: var(--signal);
+  letter-spacing: 1.5px; min-width: 54px; }
+.chap .t { font-family: var(--serif); font-size: 19px; font-weight: 600; }
+.chap .d { margin-left: auto; color: var(--faint); font-size: 13px;
+  text-align: right; }
+.chap a { color: inherit; display: flex; gap: 20px; align-items: baseline;
+  width: 100%; }
+
+/* ---------- footer ---------- */
+footer { border-top: 1px solid var(--border); padding: 34px 0 46px; }
+footer .wrap { display: flex; gap: 26px; flex-wrap: wrap; font-size: 13.5px;
+  color: var(--dim); }
+footer .sp { margin-left: auto; font-family: var(--kai); color: var(--faint); }
+
+/* ---------- svg 公共 ---------- */
+.cell { stroke: var(--accent); stroke-width: 1.1; fill: none; }
+.cell.hit { fill: rgba(14,107,92,.10); }
+.node { fill: #fff; stroke: var(--accent); stroke-width: 1.5; }
+.node.hot { fill: var(--signal); stroke: var(--signal); }
+.qdisk { fill: none; stroke: var(--dim); stroke-width: 1.2;
+  stroke-dasharray: 3 3; }
+.coarse { stroke: var(--signal); stroke-width: 1.4; fill: rgba(194,65,12,.05);
+  stroke-dasharray: 5 3; }
+.flow-label { font: 500 12px var(--mono); fill: var(--dim); }
+
+/* 入场动画 */
+.rise { opacity: 0; transform: translateY(18px);
+  transition: opacity .7s ease, transform .7s ease; }
+.on .rise { opacity: 1; transform: none; }
+.on .rise.d1 { transition-delay: .12s; }
+.on .rise.d2 { transition-delay: .24s; }
+@media(max-width:620px){.chap .d,nav .links a:last-child{display:none}.chap{gap:8px}.chap .t{font-size:16px}.hero .cta{margin-top:28px}.hero .thesis{margin-top:20px}.chapters{padding:55px 20px}.screen{padding-top:78px}}
+
+.folio{display:grid;grid-template-columns:1fr 1.14fr;gap:48px;align-items:center;padding:105px 32px 56px}
+.folio h1{font:500 clamp(32px,4.3vw,58px)/1.5 var(--kai);margin:20px 0}
+.folio .tag{font:13px var(--mono);letter-spacing:.12em;color:var(--accent)}
+.folio p{text-wrap:pretty;font:18px/2 var(--serif);margin-bottom:24px}
+.folio .field{width:100%;min-width:0;margin:0}
+.folio .jump{display:flex;flex-wrap:wrap;gap:18px}
+.chapters{padding:64px 24px}.chap .d{color:var(--dim)}
+@media(max-width:840px){.folio{grid-template-columns:1fr;gap:26px;padding:85px 20px 0}.folio h1{margin:10px 0}.folio p{font-size:16px}.folio .field svg{max-height:330px}}
+.folio h1,.chap .t,nav .brand{font-family:var(--serif)}.folio h1{font-weight:650;letter-spacing:.035em}.folio figure{min-width:0}.folio figcaption{font:14px/1.8 var(--serif);color:var(--dim);margin:12px 10px}.folio svg{display:block;width:100%}.folio{gap:32px}.chap .t{font-weight:600}.chap .no{font-family:var(--mono)}@media(max-width:620px){.chap .t{font-size:15px}.folio p{margin-bottom:14px}.folio figure{max-width:460px;margin:auto}}
+</style>
+<style>
+.folio h1{font-size:clamp(30px,3.25vw,42px);line-height:1.38}.folio .tag{letter-spacing:.05em}.folio svg{fill:#273b40;text-anchor:middle;font:16px var(--serif)}
+@media(max-width:420px){.folio h1{font-size:7.35vw}.folio .tag{font-size:12px}}
+</style>
+
+
 </head>
-<body class="cover">
-<header><nav><strong><span class="seal">讲义</span>event-platform</strong>
-<a href="#chapters">大纲</a><a href="book.html">导读</a><a href="https://dontreadthisline.github.io/map/">地图集</a></nav></header>
-<main>
-<section class="hero">
-<small>TRAFFIC EVENTS · 八讲</small>
+<body>
+<nav><div class="bar"><a class="brand" href="https://dontreadthisline.github.io/map/">地图讲义</a><div class="links"><a href="book.html">概述</a><a href="#chapters">目录</a><a href="https://github.com/dontreadthisline/event-platform">GitHub ↗</a></div></div></nav>
+<main><section class="folio wrap"><div><div class="tag">EVENT-PLATFORM　/　算法与系统设计</div>
 <h1>交通事件存储与空间查询</h1>
-<p class="sub">从两次上报追到地图上的一个点</p>
-<svg viewBox="0 0 460 230" role="img" aria-label="两次报告分布在相邻格内，一条路线经过首报点。底部时间轴标出观察、合并和新期限。">
+<p>主路和辅路各有一名司机报告拥堵。两份报告合并后，地图上只剩一个标记。沿辅路行驶的司机还能收到提醒吗？</p>
+<p>先确定一条交通事件在什么时刻、什么地方可见，再比较路段匹配和沿线检索，最后讨论数据库如何处理同时到达的更新。</p>
+<div class="jump"><a class="cta-link" href="book.html">阅读概述 →</a><a class="cta-link" href="00-distance.html">距离计算 →</a><a class="cta-link" href="07-benchmark.html">对照实验 →</a></div></div>
+<figure><svg viewBox="0 0 460 230" role="img" aria-label="两次报告分布在相邻格内，一条路线经过首报点。底部时间轴标出观察、合并和新期限。">
 <defs>
 <path id="cell" d="M0 -36 31 -18 31 18 0 36 -31 18 -31 -18Z"/>
 <g id="pair"><use href="#cell"/><use x="62" href="#cell"/></g>
@@ -36,20 +170,19 @@
 <path d="M42 182v12M114 182v12M418 182v12" stroke="#a63a2a" stroke-width="2"/>
 <text x="42" y="216">12:00</text><text x="114" y="216">12:08</text><text x="390" y="216">12:42 到期</text>
 <circle cx="150" cy="188" r="4" fill="#2f6b52"/><text x="202" y="176">12:12 确认</text>
-</svg>
-<p>两名司机在相邻路段上报施工。系统合并了两次上报，第二条路段的导航却查不到这条记录。要解释这个结果，先查合并时保留的路段编号，再查导航请求提供的路线几何。</p>
-<a href="book.html">开始阅读 →</a>
-</section>
-<section id="chapters"><h2>全书大纲</h2>
-<a class="row" href="book.html"><b>序</b><strong>两份上报，一处施工</strong><span>同一条施工记录在详情、路线与瓦片中的可见性。</span></a>
-<a class="row" href="04-architecture.html"><b>一</b><strong>一次上报写进了哪些表</strong><span>一次上报写入哪些表，哪些判断发生在事务之外？</span></a>
-<a class="row" href="01-lifecycle.html"><b>二</b><strong>施工标记什么时候撤下</strong><span>区分观察、建档、续期和到期四个时刻。</span></a>
-<a class="row" href="03-h3.html"><b>三</b><strong>两条路上的报告怎样合并</strong><span>用相邻格与时间窗判断两次观察能否合并。</span></a>
-<a class="row" href="05-funnels.html"><b>四</b><strong>在辅路上找回主路的施工</strong><span>从路段编号和路线几何分别查找沿途事件。</span></a>
-<a class="row" href="02-tiles.html"><b>五</b><strong>放大地图后怎样核对数量</strong><span>按瓦片筛点，再按 H3 父格统计事件类型。</span></a>
-<a class="row" href="06-index-boundary.html"><b>六</b><strong>两次确认为什么只多了一票</strong><span>从索引谓词到并发写入，核对两类数据库保证。</span></a>
-<a class="row" href="07-benchmark.html"><b>七</b><strong>怎样复现一次漏选</strong><span>复现候选漏选，区分本次实验与存档压测。</span></a>
-<a class="row" href="08-api.html"><b>八</b><strong>用一个编号验完上报、确认和撤回</strong><span>按事件编号核对响应、重试行为和终态。</span></a>
-</section>
-<footer><a href="https://github.com/dontreadthisline/event-platform">源码与测试 ↗</a><a href="openapi.json">OpenAPI 契约</a><a href="https://dontreadthisline.github.io/map/">返回地图集</a></footer>
-</main></body></html>
+</svg><figcaption>首报位置决定事件挂接的路段。补报和确认会更新有效期。图中拥堵的默认期限为 30 分钟，时间轴未按比例绘制。</figcaption></figure>
+</section><section class="chapters wrap" id="chapters"><h2>目录</h2><div class="chap-list">
+<a href="00-model.html"><div class="chap"><span class="no">01</span><span class="t">交通事件与查询模型</span><span class="d">报告、事件与可见集合</span></div></a>
+<a href="01-lifecycle.html"><div class="chap"><span class="no">02</span><span class="t">有效期、置信度与状态转移</span><span class="d">观察时间、投票与到期</span></div></a>
+<a href="03-h3.html"><div class="chap"><span class="no">03</span><span class="t">空间邻接与报告合并</span><span class="d">空间编码与时间窗口</span></div></a>
+<a href="00-distance.html"><div class="chap"><span class="no">04</span><span class="t">路线走廊与距离基准</span><span class="d">逐段求解与采样误差</span></div></a>
+<a href="05-funnels.html"><div class="chap"><span class="no">05</span><span class="t">路段匹配与走廊检索</span><span class="d">候选集、距离与截断</span></div></a>
+<a href="02-tiles.html"><div class="chap"><span class="no">06</span><span class="t">瓦片范围与空间聚合</span><span class="d">地图层级与边界计数</span></div></a>
+<a href="04-architecture.html"><div class="chap"><span class="no">07</span><span class="t">存储模型与服务架构</span><span class="d">数据组织与事务边界</span></div></a>
+<a href="00-concurrency.html"><div class="chap"><span class="no">08</span><span class="t">并发更新与请求重试</span><span class="d">写入冲突与版本校验</span></div></a>
+<a href="06-index-boundary.html"><div class="chap"><span class="no">09</span><span class="t">查询谓词与数据库索引</span><span class="d">部分索引与访问代价</span></div></a>
+<a href="08-api.html"><div class="chap"><span class="no">10</span><span class="t">服务接口与端到端验证</span><span class="d">请求顺序与结果断言</span></div></a>
+<a href="07-benchmark.html"><div class="chap"><span class="no">11</span><span class="t">正确性验证与性能评估</span><span class="d">召回率与延迟分布</span></div></a>
+</div></section></main>
+<footer><div class="wrap"><a href="https://dontreadthisline.github.io/map/">返回地图</a><span class="sp"><a href="openapi.json">OpenAPI 契约</a></span></div></footer>
+</body></html>

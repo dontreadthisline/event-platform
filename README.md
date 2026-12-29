@@ -2,7 +2,7 @@
 
 从一条拥堵报告出发，按位置和时间合并重复上报，记录途经用户的反馈，再把仍然有效的路况交给导航和地图。
 
-[设计之书](https://dontreadthisline.github.io/event-platform/) · [数据流与事务](https://dontreadthisline.github.io/event-platform/04-architecture.html) · [路线查询](https://dontreadthisline.github.io/event-platform/05-funnels.html) · [接口契约](docs/openapi.json)
+[交通事件存储与空间查询](https://dontreadthisline.github.io/event-platform/) · [数据流与事务](https://dontreadthisline.github.io/event-platform/04-architecture.html) · [路线查询](https://dontreadthisline.github.io/event-platform/05-funnels.html) · [接口契约](docs/openapi.json)
 
 一条 `JAM` 上报在 08:00 到达，默认有效到 08:30。另一位司机在 08:04 报告同一处拥堵，若命中判重条件，系统沿用原编号，把到期时间推到 08:34。到了 08:34，路线查询会滤掉它。即使后台还没把状态改成 `EXPIRED`，司机也看不到这条提醒了。
 
@@ -45,7 +45,7 @@ curl -fsS "$base/v1/route/events" -H 'Content-Type: application/json' \
   -d '{"segment_ids":["east-17"],"route":[[116.44,39.90],[116.48,39.91]],"corridor_m":600}'
 ```
 
-在空库里，初次上报得 0.5 分，确认后为 1.5 分。路线响应中 `features[0].properties` 应含同一 `event_id`、`on_route=true` 和 `distance_m=0`。这是按编号匹配的结果。[第八章](https://dontreadthisline.github.io/event-platform/08-api.html)还演示了重复投票时的响应。
+在空库里，初次上报得 0.5 分，确认后为 1.5 分。路线响应中 `features[0].properties` 应含同一 `event_id`、`on_route=true` 和 `distance_m=0`。这是按编号匹配的结果。[第十章](https://dontreadthisline.github.io/event-platform/08-api.html)还演示了重复投票时的响应。
 
 ## 测试
 

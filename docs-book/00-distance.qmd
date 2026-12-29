@@ -1,0 +1,98 @@
+# 路线走廊与距离基准
+
+从路线两端各画一个半径 200 米的圆，能否找全沿线 200 米内的事件？设路线是一条长 1,000 米的直线，事件在中点以北 120 米。事件离两个端点都超过 500 米，离路线却只有 120 米。增加折点可以改善近似，但只按折点量距仍有遗漏。
+
+## 到线段的最短距离
+
+先在局部平面上计算。取 $A=(0,0)$、$B=(1000,0)$，事件位置为 $P=(500,120)$。从 $P$ 向直线 $AB$ 作垂线，垂足在线段内。若换成 $Q=(1100,120)$，垂足就超过了线段末端，最近位置变成端点 $B$。
+
+~~~{=html}
+<figure class="plate">
+<svg viewBox="0 0 504 264" role="img" aria-label="改变事件横坐标，观察垂足落到线段外时最近点固定在右端">
+<path d="M92 154H412" fill="none" stroke="#096456" stroke-opacity=".12" stroke-linecap="round" stroke-width="128"/>
+<path d="M92 154H412" fill="none" stroke="#096456" stroke-width="3"/>
+<path d="M92 90H412a64 64 0 0 1 0 128H92a64 64 0 0 1 0-128Z" stroke="#096456" stroke-dasharray="4 3" fill="none"/>
+<g><text x="252" y="36">走廊半径 200 米</text><text x="92" y="177">A</text><text x="412" y="177">B</text><text x="252" y="241">1,000 米</text></g>
+<path id="projection" stroke="#b64420" stroke-width="2.4" d="M252 115.6V154"/>
+<circle cx="92" cy="154" r="4"/><circle cx="412" cy="154" r="4"/>
+<circle id="event" cx="252" cy="115.6" r="5" fill="#b64420"/>
+<circle id="nearest" cx="252" cy="154" r="4.5" fill="#b64420"/>
+</svg>
+<label for="east">沿东西方向移动事件，北向偏移固定为 120 米</label>
+<input id="east" type="range" min="-250" max="1250" step="10" value="500">
+<output id="offset" for="east" aria-live="polite">横坐标 500 米，距路线 120 米。</output>
+<figcaption><b>图 4.1</b>绿色区域为平面线段的 200 米走廊。橙线连接事件与最近位置。线段两端各有一个半圆。</figcaption>
+</figure>
+~~~
+
+设 $v=B-A$，线段上任一点为 $A+uv$，其中 $0\le u\le1$。距离平方展开为
+
+$$
+f(u)=\|P-A\|^2-2u(P-A)\cdot v+u^2\|v\|^2.
+$$
+
+当 $A\ne B$ 时，二次项系数为正。令导数等于零，再将无约束的最小值位置限制在线段上，得到
+
+$$
+\begin{aligned}
+u_0&=\frac{(P-A)\cdot v}{v\cdot v},\\
+u_*&=\max(0,\min(1,u_0)),\\
+d(P,AB)&=\|P-A-u_*v\|.
+\end{aligned}
+$$
+
+当端点重合时，直接取 $d(P,A)$。代入 $Q$ 得 $u_0=1.1$，$u_*=1$，最近距离为 $\sqrt{100^2+120^2}\approx156.20$ 米。再向东移 60 米，最近距离恰好等于 200 米。若只检查垂足是否在线段内，会漏掉端部半圆内的事件。
+
+## 全量枚举
+
+折线 $L=(A_0,\ldots,A_m)$ 是 $m$ 条闭线段的并。点到折线的距离是各段距离中的最小值。若只需判断是否在范围内，遇到第一条满足条件的线段即可停止。若结果还要按最近距离排序，通常必须继续检查后续线段。
+
+::: {#alg-exact}
+### 逐事件计算路线距离
+
+输入　固定时刻的可见事件集合 $V_t$、折线 $L$ 和半径 $R>0$，长度单位为米。\
+输出　半径内的事件编号与距离，保留所有结果，不作分页。
+
+$$
+\begin{array}{rl}
+1 & B\gets\varnothing\\
+2 & \mathbf{for}\ i\in V_t\ \mathbf{do}\\
+3 & \quad d\gets+\infty\\
+4 & \quad\mathbf{for}\ j=1,\ldots,m\ \mathbf{do}\\
+5 & \quad\quad d\gets\min(d,\mathrm{Dist}(p_i,A_{j-1},A_j))\\
+6 & \quad\mathbf{if}\ d\le R\ \mathbf{then}\ B\gets B\cup\{(i,d)\}\\
+7 & \mathbf{return}\ B
+\end{array}
+$$
+:::
+
+处理完第 $j$ 段时，$d$ 是前 $j$ 段的最小距离。初值为无穷大，每次只需与新段比较，按段数归纳即可。对 $n$ 个可见事件和 $m$ 条线段，逐段计算需要 $O(nm)$ 次距离运算。除输入和输出外，只需要保存当前事件的最小值。
+
+## 地理坐标下的数据库对照
+
+平面算例可以用来验证投影和端点条件。数据库中保存的是经纬度。经度差一度所对应的长度随纬度变化，不能直接把度数代入以米为单位的公式。实际服务采用 PostGIS 的 `geography` 距离。比较索引方案时应保留原有距离函数，只去掉格号限制与条数上限。
+
+~~~sql
+WITH route AS (
+  SELECT 'SRID=4326;LINESTRING(0 0,0.01 0)'::geography AS line
+)
+SELECT e.id, ST_Distance(e.geom, r.line) AS distance_m
+FROM evt.event AS e CROSS JOIN route AS r
+WHERE e.status = 'ACTIVE' AND e.expire_at > now()
+  AND ST_DWithin(e.geom, r.line, 200)
+ORDER BY distance_m, e.id;
+~~~
+
+这条语句规定基准结果，执行时数据库仍可选择空间索引。比较两次查询时，要固定读快照和查询时刻。可在同一个只读、可重复读事务内依次执行，按事件编号取差集。若只固定时间而期间发生撤回，仍可能把数据变动误认为漏选。
+
+## 采样间距与候选范围
+
+用一组采样点代替遍历全部线段，首先要确定采样点周围应检查多大范围。设沿线相邻采样点的间距不超过 $\Delta$，两端都在采样点中。令 $x$ 为 $p$ 在原线上的最近位置。$x$ 至少有一个采样点 $q$，沿线距它不超过 $\Delta/2$。于是
+
+$$
+d(p,q)\le d(p,x)+d(x,q)\le R+\Delta/2.
+$$
+
+这给出一个保守的预筛方案。用半径 $R+\Delta/2$ 查询各采样点附近的事件，合并后再对原线计算距离。该证明要求采样点在所用的曲线上，沿线长度与距离函数采用相容的度量。若采样点另有不超过 $\eta$ 的定位误差，预筛半径还要加上 $\eta$。
+
+当前实现只扩展相邻格。它能否覆盖上述区域，要看采样位置、格子形状和查询半径。[下一章](05-funnels.qmd)在同一条赤道折线上检验这一条件。

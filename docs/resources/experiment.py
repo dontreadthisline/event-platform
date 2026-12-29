@@ -1,4 +1,4 @@
-"""配套实验，按第七章从仓库根目录运行。全程只读，无需数据库。"""
+"""配套实验，按第十一章从仓库根目录运行。全程只读，无需数据库。"""
 
 import asyncio
 import json
@@ -61,6 +61,31 @@ async def spatial():
         print("candidate", lat, *hit, round(distance, 3))
         assert distance < radius
         assert hit == [lat < 0.020] * 2
+    # 经度始终落在赤道短弧内。球面上最近位置是同经度的赤道点。
+    rows = []
+    c9, c8 = set(c9), set(c8)
+    for i in range(11):
+        lng = i / 1000
+        for j in range(-60, 61):
+            lat = j / 2000
+            metres = haversine_m(GeoPoint(lng, lat), GeoPoint(lng, 0))
+            ninth = provider.cell(lng, lat, 9) in c9
+            eighth = provider.cell(lng, lat, 8) in c8
+            rows.append((metres, ninth, eighth))
+    reference = {
+        200: (77, 77, 77, 77),
+        500: (187, 164, 187, 187),
+        1000: (385, 165, 382, 382),
+        2000: (781, 165, 495, 495),
+        3000: (1177, 165, 495, 495),
+    }
+    for radius in reference:
+        inside = [(a, b) for d, a, b in rows if d <= radius]
+        counts = (len(inside), sum(a for a, b in inside),
+                  sum(b for a, b in inside), sum(a or b for a, b in inside))
+        assert counts == reference[radius]
+        print("transect", radius, *counts)
+
     order = [(v.event.id, v.on_route, v.distance_m) for v in views]
     print("mock rows", order)
     assert order == [(1, True, 0.0), (2, False, 110.6)]

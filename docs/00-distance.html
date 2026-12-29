@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN" xml:lang="zh-CN"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.10">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="从拥堵上报与导航提醒出发，推导路线距离基准，分析 H3 预筛、时间约束、瓦片统计与并发更新。">
+
+<title>4&nbsp; 路线走廊与距离基准 – 交通事件存储与空间查询</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./05-funnels.html" rel="next">
+<link href="./03-h3.html" rel="prev">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-c93025ad43199b37c97217bfed81a3d5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-f91671ebb9369859f7983e98d0131cd7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "sidebar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "start",
+  "type": "textbox",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "没有结果",
+    "search-matching-documents-text": "匹配的文档",
+    "search-copy-link-title": "复制搜索链接",
+    "search-hide-matches-text": "隐藏其它匹配结果",
+    "search-more-match-text": "更多匹配结果",
+    "search-more-matches-text": "更多匹配结果",
+    "search-clear-button-title": "清除",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "取消",
+    "search-submit-button-title": "提交",
+    "search-label": "搜索"
+  }
+}</script>
+<!-- 侧栏收起（阅读模式）注入：抽屉把手式切换
+     展开态：把手吸附在左侧章节栏右缘（垂直居中，半透明竖条，hover 显形）
+     阅读态：把手贴视口左缘；隐藏两侧目录，正文居中为纯书页
+     交互：点击把手或按 [ 切换；localStorage 记忆；带滑动过渡 -->
+<style>
+  /* 把手/退场位移所用的目录列宽变量定义在各主题 theme.scss 的三栏 grid 处（单一来源） */
+
+  #gen-drawer-handle {
+    position: fixed; top: 50%; transform: translateY(-50%);
+    left: var(--gen-col, 250px);   // 与主题三栏 grid 的目录列宽同源，无 JS 测量
+    width: 16px; height: 64px;
+    border: none; border-radius: 0 8px 8px 0;
+    background: rgba(0, 0, 0, 0.05);
+    color: rgba(0, 0, 0, 0.35);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; cursor: pointer; user-select: none; z-index: 1500;
+    transition: left .3s ease, background .15s, color .15s;
+  }
+  #gen-drawer-handle:hover { background: rgba(0, 0, 0, 0.12); color: rgba(0,0,0,.6); }
+  .dark #gen-drawer-handle { background: rgba(255,255,255,.07); color: rgba(255,255,255,.4); }
+  .dark #gen-drawer-handle:hover { background: rgba(255,255,255,.16); color: rgba(255,255,255,.75); }
+
+  /* 窄屏：Quarto 自带移动侧栏机制接管，隐藏自定义把手 */
+  @media (max-width: 991.98px) { #gen-drawer-handle { display: none !important; } }
+
+  /* 过渡动画 */
+  #quarto-sidebar { transition: margin-left .3s ease, opacity .3s ease; }
+  #quarto-content { transition: grid-template-columns .3s ease; }
+
+  /* 阅读模式：三区布局 —— 窄左边距 + 正文(58rem) + 右侧本章小节导航，整体居中；
+     右导航复用 Quarto 原生 margin-sidebar（含 scroll-spy 高亮），重安置到留白区 */
+  body.gen-reading #gen-drawer-handle { left: 0; border-radius: 0 8px 8px 0; }
+  body.gen-reading #quarto-sidebar {
+    margin-left: calc(-1 * var(--gen-col, 250px)); opacity: 0; pointer-events: none;
+  }
+  body.gen-reading #quarto-content {
+    grid-template-columns: 2.5rem minmax(0, var(--gen-reading-max, 58rem)) clamp(12rem, 14vw, 15rem) 2.5rem !important;
+    justify-content: center;
+  }
+  body.gen-reading #quarto-content > * { grid-column: 2 !important; }
+  body.gen-reading #quarto-content > main.content { max-width: none !important; }
+  body.gen-reading #quarto-content > #quarto-margin-sidebar {
+    grid-column: 3 !important;
+    display: block !important;
+    opacity: 1 !important; visibility: visible !important;
+    width: auto !important; max-width: none !important;
+    max-height: 85vh; overflow-y: auto;
+    position: sticky; top: 1.5rem;
+    padding-left: 1.25rem;
+    font-size: 0.85em;
+    border-left: 1px solid rgba(0, 0, 0, 0.08);
+  }
+  .dark body.gen-reading #quarto-content > #quarto-margin-sidebar,
+  body.dark.gen-reading #quarto-content > #quarto-margin-sidebar { border-color: rgba(255,255,255,.1); }
+  body.gen-reading #quarto-sidebar-glass { display: none !important; }
+  body.gen-reading main.content > p,
+  body.gen-reading main.content > ul,
+  body.gen-reading main.content > ol,
+  body.gen-reading main.content > h1,
+  body.gen-reading main.content > h2,
+  body.gen-reading main.content > h3,
+  body.gen-reading main.content > h4,
+  body.gen-reading main.content > blockquote {
+    max-width: 44rem;
+  }
+  body.gen-reading main.content > table { width: 100%; }
+
+  /* 窄屏退回居中单栏（右导航放不下则隐藏） */
+  @media (max-width: 1199.98px) {
+    body.gen-reading #quarto-content { grid-template-columns: 1fr min(46rem, 92vw) 1fr !important; }
+    body.gen-reading #quarto-content > * { grid-column: 2 !important; }
+    body.gen-reading #quarto-content > #quarto-margin-sidebar { display: none !important; }
+  }
+</style>
+
+<script>
+  (function () {
+    var KEY = 'genesis-reading-mode';
+    // 尽早应用记忆状态，避免闪烁
+    if (localStorage.getItem(KEY) === '1') {
+      document.documentElement.classList.add('gen-reading');
+    }
+    function apply(on) {
+      document.body.classList.toggle('gen-reading', on);
+      document.documentElement.classList.toggle('gen-reading', on);
+      localStorage.setItem(KEY, on ? '1' : '0');
+    }
+    document.addEventListener('DOMContentLoaded', function () {
+      if (document.documentElement.classList.contains('gen-reading')) {
+        document.body.classList.add('gen-reading');
+      }
+      var handle = document.createElement('button');
+      handle.id = 'gen-drawer-handle';
+      handle.type = 'button';
+      handle.title = '切换阅读模式（隐藏两侧目录）快捷键 [';
+      handle.setAttribute('aria-label', '切换阅读模式');
+      handle.addEventListener('click', function () {
+        var on = !document.body.classList.contains('gen-reading');
+        apply(on);
+        handle.textContent = on ? '\u203A' : '\u2039';
+      });
+      document.body.appendChild(handle);
+      handle.textContent = document.body.classList.contains('gen-reading') ? '\u203A' : '\u2039';
+      document.addEventListener('keydown', function (e) {
+        if (e.key === '[' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
+          handle.click();
+        }
+      });
+    });
+  })();
+</script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const nav = document.getElementById('quarto-sidebar');
+  if (!nav) return;
+  const bar = document.createElement('div');
+  bar.className = 'book-nav';
+  const a = document.createElement('a');
+  a.href = 'index.html';
+  a.textContent = '← 封面与目录';
+  const repo = document.createElement('a');
+  repo.href = 'https://github.com/dontreadthisline/event-platform';
+  repo.textContent = 'GitHub ↗';
+  bar.append(a, repo);
+  nav.prepend(bar);
+});
+</script>
+<link rel="stylesheet" href="resources/lecture.css">
+<script defer="" src="resources/lecture.js"></script>
+
+  <script>window.backupDefine = window.define; window.define = undefined;</script><script src="resources/libs/katex/katex.min.js"></script>
+  <script>document.addEventListener("DOMContentLoaded", function () {
+ var mathElements = document.getElementsByClassName("math");
+ var macros = [];
+ for (var i = 0; i < mathElements.length; i++) {
+  var texText = mathElements[i].firstChild;
+  if (mathElements[i].tagName == "SPAN") {
+   katex.render(texText.data, mathElements[i], {
+    displayMode: mathElements[i].classList.contains('display'),
+    throwOnError: false,
+    macros: macros,
+    fleqn: false
+   });
+}}});
+  </script>
+  <script>window.define = window.backupDefine; window.backupDefine = undefined;</script><link rel="stylesheet" href="resources/libs/katex/katex.min.css">
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="nav-sidebar floating quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">跳至主要内容</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+  <nav class="quarto-secondary-nav" aria-label="工具栏">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="展开或折叠侧边栏导航" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="路径"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./00-distance.html"><span class="chapter-number">4</span>&nbsp; <span class="chapter-title">路线走廊与距离基准</span></a></li></ol></nav>
+        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="搜索" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="网站">
+    <div class="pt-lg-2 mt-2 text-left sidebar-header">
+    <div class="sidebar-title mb-0 py-0">
+      <a href="./book.html">交通事件存储与空间查询</a>
+    </div>
+      </div>
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="搜索"></div>
+        </div>
+        </div>
+    <div class="sidebar-menu-container">
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./book.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">概述</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./00-model.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">1</span>&nbsp; <span class="chapter-title">交通事件与查询模型</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./01-lifecycle.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">2</span>&nbsp; <span class="chapter-title">有效期、置信度与状态转移</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./03-h3.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">3</span>&nbsp; <span class="chapter-title">空间邻接与报告合并</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./00-distance.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text"><span class="chapter-number">4</span>&nbsp; <span class="chapter-title">路线走廊与距离基准</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./05-funnels.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">5</span>&nbsp; <span class="chapter-title">路段匹配与走廊检索</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./02-tiles.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">6</span>&nbsp; <span class="chapter-title">瓦片范围与空间聚合</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./04-architecture.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">7</span>&nbsp; <span class="chapter-title">存储模型与服务架构</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./00-concurrency.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">8</span>&nbsp; <span class="chapter-title">并发更新与请求重试</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./06-index-boundary.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">9</span>&nbsp; <span class="chapter-title">查询谓词与数据库索引</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./08-api.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">10</span>&nbsp; <span class="chapter-title">服务接口与端到端验证</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="./07-benchmark.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">11</span>&nbsp; <span class="chapter-title">正确性验证与性能评估</span></span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">本章目录</h2>
+
+  <ul>
+  <li><a href="#到线段的最短距离" id="toc-到线段的最短距离" class="nav-link active" data-scroll-target="#到线段的最短距离"><span class="header-section-number">4.1</span> 到线段的最短距离</a></li>
+  <li><a href="#全量枚举" id="toc-全量枚举" class="nav-link" data-scroll-target="#全量枚举"><span class="header-section-number">4.2</span> 全量枚举</a></li>
+  <li><a href="#地理坐标下的数据库对照" id="toc-地理坐标下的数据库对照" class="nav-link" data-scroll-target="#地理坐标下的数据库对照"><span class="header-section-number">4.3</span> 地理坐标下的数据库对照</a></li>
+  <li><a href="#采样间距与候选范围" id="toc-采样间距与候选范围" class="nav-link" data-scroll-target="#采样间距与候选范围"><span class="header-section-number">4.4</span> 采样间距与候选范围</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title"><span class="chapter-number">4</span>&nbsp; <span class="chapter-title">路线走廊与距离基准</span></h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+
+
+
+  </div>
+
+
+
+</header>
+
+
+<p>从路线两端各画一个半径 200 米的圆，能否找全沿线 200 米内的事件？设路线是一条长 1,000 米的直线，事件在中点以北 120 米。事件离两个端点都超过 500 米，离路线却只有 120 米。增加折点可以改善近似，但只按折点量距仍有遗漏。</p>
+<section id="到线段的最短距离" class="level2" data-number="4.1">
+<h2 data-number="4.1" class="anchored" data-anchor-id="到线段的最短距离"><span class="header-section-number">4.1</span> 到线段的最短距离</h2>
+<p>先在局部平面上计算。取 <span class="math inline">A=(0,0)</span>、<span class="math inline">B=(1000,0)</span>，事件位置为 <span class="math inline">P=(500,120)</span>。从 <span class="math inline">P</span> 向直线 <span class="math inline">AB</span> 作垂线，垂足在线段内。若换成 <span class="math inline">Q=(1100,120)</span>，垂足就超过了线段末端，最近位置变成端点 <span class="math inline">B</span>。</p>
+<figure class="plate figure">
+<svg viewbox="0 0 504 264" role="img" aria-label="改变事件横坐标，观察垂足落到线段外时最近点固定在右端">
+<path d="M92 154H412" fill="none" stroke="#096456" stroke-opacity=".12" stroke-linecap="round" stroke-width="128"></path>
+<path d="M92 154H412" fill="none" stroke="#096456" stroke-width="3"></path>
+<path d="M92 90H412a64 64 0 0 1 0 128H92a64 64 0 0 1 0-128Z" stroke="#096456" stroke-dasharray="4 3" fill="none"></path>
+<g><text x="252" y="36">走廊半径 200 米</text><text x="92" y="177">A</text><text x="412" y="177">B</text><text x="252" y="241">1,000 米</text></g>
+<path id="projection" stroke="#b64420" stroke-width="2.4" d="M252 115.6V154"></path>
+<circle cx="92" cy="154" r="4"></circle><circle cx="412" cy="154" r="4"></circle>
+<circle id="event" cx="252" cy="115.6" r="5" fill="#b64420"></circle>
+<circle id="nearest" cx="252" cy="154" r="4.5" fill="#b64420"></circle>
+</svg>
+<label for="east">沿东西方向移动事件，北向偏移固定为 120 米</label>
+<input id="east" type="range" min="-250" max="1250" step="10" value="500">
+<output id="offset" for="east" aria-live="polite">横坐标 500 米，距路线 120 米。</output>
+<figcaption><b>图 4.1</b>绿色区域为平面线段的 200 米走廊。橙线连接事件与最近位置。线段两端各有一个半圆。</figcaption>
+</figure>
+<p>设 <span class="math inline">v=B-A</span>，线段上任一点为 <span class="math inline">A+uv</span>，其中 <span class="math inline">0\le u\le1</span>。距离平方展开为</p>
+<p><span class="math display">
+f(u)=\|P-A\|^2-2u(P-A)\cdot v+u^2\|v\|^2.
+</span></p>
+<p>当 <span class="math inline">A\ne B</span> 时，二次项系数为正。令导数等于零，再将无约束的最小值位置限制在线段上，得到</p>
+<p><span class="math display">
+\begin{aligned}
+u_0&amp;=\frac{(P-A)\cdot v}{v\cdot v},\\
+u_*&amp;=\max(0,\min(1,u_0)),\\
+d(P,AB)&amp;=\|P-A-u_*v\|.
+\end{aligned}
+</span></p>
+<p>当端点重合时，直接取 <span class="math inline">d(P,A)</span>。代入 <span class="math inline">Q</span> 得 <span class="math inline">u_0=1.1</span>，<span class="math inline">u_*=1</span>，最近距离为 <span class="math inline">\sqrt{100^2+120^2}\approx156.20</span> 米。再向东移 60 米，最近距离恰好等于 200 米。若只检查垂足是否在线段内，会漏掉端部半圆内的事件。</p>
+</section>
+<section id="全量枚举" class="level2" data-number="4.2">
+<h2 data-number="4.2" class="anchored" data-anchor-id="全量枚举"><span class="header-section-number">4.2</span> 全量枚举</h2>
+<p>折线 <span class="math inline">L=(A_0,\ldots,A_m)</span> 是 <span class="math inline">m</span> 条闭线段的并。点到折线的距离是各段距离中的最小值。若只需判断是否在范围内，遇到第一条满足条件的线段即可停止。若结果还要按最近距离排序，通常必须继续检查后续线段。</p>
+<div id="alg-exact" class="theorem algorithm">
+<p><span class="theorem-title"><strong>Algorithm 4.1 (逐事件计算路线距离)</strong></span> 输入　固定时刻的可见事件集合 <span class="math inline">V_t</span>、折线 <span class="math inline">L</span> 和半径 <span class="math inline">R&gt;0</span>，长度单位为米。<br>
+输出　半径内的事件编号与距离，保留所有结果，不作分页。</p>
+<p><span class="math display">
+\begin{array}{rl}
+1 &amp; B\gets\varnothing\\
+2 &amp; \mathbf{for}\ i\in V_t\ \mathbf{do}\\
+3 &amp; \quad d\gets+\infty\\
+4 &amp; \quad\mathbf{for}\ j=1,\ldots,m\ \mathbf{do}\\
+5 &amp; \quad\quad d\gets\min(d,\mathrm{Dist}(p_i,A_{j-1},A_j))\\
+6 &amp; \quad\mathbf{if}\ d\le R\ \mathbf{then}\ B\gets B\cup\{(i,d)\}\\
+7 &amp; \mathbf{return}\ B
+\end{array}
+</span></p>
+</div>
+<p>处理完第 <span class="math inline">j</span> 段时，<span class="math inline">d</span> 是前 <span class="math inline">j</span> 段的最小距离。初值为无穷大，每次只需与新段比较，按段数归纳即可。对 <span class="math inline">n</span> 个可见事件和 <span class="math inline">m</span> 条线段，逐段计算需要 <span class="math inline">O(nm)</span> 次距离运算。除输入和输出外，只需要保存当前事件的最小值。</p>
+</section>
+<section id="地理坐标下的数据库对照" class="level2" data-number="4.3">
+<h2 data-number="4.3" class="anchored" data-anchor-id="地理坐标下的数据库对照"><span class="header-section-number">4.3</span> 地理坐标下的数据库对照</h2>
+<p>平面算例可以用来验证投影和端点条件。数据库中保存的是经纬度。经度差一度所对应的长度随纬度变化，不能直接把度数代入以米为单位的公式。实际服务采用 PostGIS 的 <code>geography</code> 距离。比较索引方案时应保留原有距离函数，只去掉格号限制与条数上限。</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode sql code-with-copy"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">WITH</span> route <span class="kw">AS</span> (</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>  <span class="kw">SELECT</span> <span class="st">'SRID=4326;LINESTRING(0 0,0.01 0)'</span>:<span class="ch">:geography</span> <span class="kw">AS</span> line</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> e.<span class="kw">id</span>, ST_Distance(e.geom, r.line) <span class="kw">AS</span> distance_m</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> evt.event <span class="kw">AS</span> e <span class="kw">CROSS</span> <span class="kw">JOIN</span> route <span class="kw">AS</span> r</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> e.status <span class="op">=</span> <span class="st">'ACTIVE'</span> <span class="kw">AND</span> e.expire_at <span class="op">&gt;</span> now()</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>  <span class="kw">AND</span> ST_DWithin(e.geom, r.line, <span class="dv">200</span>)</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> distance_m, e.<span class="kw">id</span>;</span></code></pre></div><button title="复制到剪贴板" class="code-copy-button"><i class="bi"></i></button></div>
+<p>这条语句规定基准结果，执行时数据库仍可选择空间索引。比较两次查询时，要固定读快照和查询时刻。可在同一个只读、可重复读事务内依次执行，按事件编号取差集。若只固定时间而期间发生撤回，仍可能把数据变动误认为漏选。</p>
+</section>
+<section id="采样间距与候选范围" class="level2" data-number="4.4">
+<h2 data-number="4.4" class="anchored" data-anchor-id="采样间距与候选范围"><span class="header-section-number">4.4</span> 采样间距与候选范围</h2>
+<p>用一组采样点代替遍历全部线段，首先要确定采样点周围应检查多大范围。设沿线相邻采样点的间距不超过 <span class="math inline">\Delta</span>，两端都在采样点中。令 <span class="math inline">x</span> 为 <span class="math inline">p</span> 在原线上的最近位置。<span class="math inline">x</span> 至少有一个采样点 <span class="math inline">q</span>，沿线距它不超过 <span class="math inline">\Delta/2</span>。于是</p>
+<p><span class="math display">
+d(p,q)\le d(p,x)+d(x,q)\le R+\Delta/2.
+</span></p>
+<p>这给出一个保守的预筛方案。用半径 <span class="math inline">R+\Delta/2</span> 查询各采样点附近的事件，合并后再对原线计算距离。该证明要求采样点在所用的曲线上，沿线长度与距离函数采用相容的度量。若采样点另有不超过 <span class="math inline">\eta</span> 的定位误差，预筛半径还要加上 <span class="math inline">\eta</span>。</p>
+<p>当前实现只扩展相邻格。它能否覆盖上述区域，要看采样位置、格子形状和查询半径。<a href="./05-funnels.html">下一章</a>在同一条赤道折线上检验这一条件。</p>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "已复制");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "已复制");
+        tooltip = new bootstrap.Tooltip(button,
+          { trigger: "manual",
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config);
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined;
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              }
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            }
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"可滚动的代码","output":"可滚动的输出"};
+  </script>
+<nav class="page-navigation" aria-label="页面">
+  <div class="nav-page nav-page-previous">
+      <a href="./03-h3.html" class="pagination-link" aria-label="空间邻接与报告合并">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-number">3</span>&nbsp; <span class="chapter-title">空间邻接与报告合并</span></span>
+      </a>
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="./05-funnels.html" class="pagination-link" aria-label="路段匹配与走廊检索">
+        <span class="nav-page-text"><span class="chapter-number">5</span>&nbsp; <span class="chapter-title">路段匹配与走廊检索</span></span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+
+
+
+
+</body></html>
